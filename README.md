@@ -59,3 +59,10 @@ Image textures not present will render a grey-white placeholder.
 ## Provenance and licensing
 
 Began as assignment 4 of Waterloo's CS488 and has transformed into something more.
+
+Licensed under the [Apache License 2.0](LICENSE). Two exceptions:
+
+- Files headed `Termm--Fall 2020` started as the CS488 course framework. The
+  original framework code is the course's, not mine to license.
+- Everything under `third_party/` keeps its own licence: doctest, GLM, lodepng
+  and Lua 5.3.1.
