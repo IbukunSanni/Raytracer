@@ -30,6 +30,9 @@ assets/textures/*
 # Licences stay in git even when the image they cover cannot.
 !assets/textures/*_license.txt
 
+# Python bytecode, written whenever a script imports a sibling module.
+scripts/__pycache__/
+
 # Editor / OS
 .vs/
 .idea/
