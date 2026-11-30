@@ -114,7 +114,7 @@ scene:add_child(blob)
 
 
 -- ---------------------------------------------------------------------------
--- LIGHTS   gr.light(position, colour, falloff)   -- falloff unused, pass {1,0,0}
+-- LIGHTS   gr.light(position, colour, falloff)   -- {1,0,0}: no falloff
 -- ---------------------------------------------------------------------------
 -- Key: in front of `probe` and slightly above, so that sphere has a point
 -- with N·L close to 1 that faces the camera (the step-2 measurement).

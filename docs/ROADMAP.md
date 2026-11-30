@@ -3459,8 +3459,11 @@ Cheap and worth folding in when you are next in the relevant file.
         The gate is the usual one: byte-identical renders, since nothing is
         computed differently. Interview line: *an alias documents intent; a
         strong type enforces it.*
-- [ ] **Light falloff** — `Light::falloff` is parsed and never read. Scheduled
-      25 November as step 7's G0, the prerequisite for Blender's point lights.
+- [x] **Light falloff** — `Light::falloff` was parsed and never read. Done
+      30 November as step 7's G0: each shadow ray's contribution is divided
+      by `c0 + c1*d + c2*d^2`. The default (1, 0, 0) divides by exactly 1, so
+      all 18 baseline renders stayed byte-identical; `light_test` checks
+      inverse-square, the default and (1, 1, 1).
 - [ ] **Stratify the pixel jitter and the aperture disk.** Both are drawn
       independently at random, so `samples x lens_samples` is only a product
       and `lens_samples` means nothing on its own (step 5). Stratifying both

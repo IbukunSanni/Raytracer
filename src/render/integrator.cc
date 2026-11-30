@@ -103,12 +103,14 @@ glm::vec3 RayTraceRgb(SceneNode* root, Ray ray, Rng& rng,
         if (rt::stats::kEnabled) ++counts.shadow;
         if (root->IsHit(shade_ray, kEpsilon, 1.0f, occlusion)) continue;
 
+        const float d = glm::length(shade_ray.GetDirection());
+
         const glm::vec3 light_dir = normalize(shade_ray.GetDirection());
         const float cos_light = material->HasSurface()
                                     ? std::max(0.0f, dot(normal, light_dir))
                                     : 1.0f;
         radiance += throughput * material->Eval(view_dir, hit, light_dir) *
-                    cos_light * light->colour;
+                    cos_light * light->colour / Attenuation(*light, d);
       }
     }
 
