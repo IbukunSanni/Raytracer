@@ -8,9 +8,75 @@ anything.
 
 ## The next two months: 22 October -- 20 December 2026
 
+### Revised 24 November: glTF and the Blender add-on, 25 November -- 20 December
+
+The user chose this on 24 November, ten days before the 4 December check-in
+that was meant to choose it. Part 4 was published that day, and the site had
+been live since 10 November, so nothing was locked from 25 November. This
+plan fills that gap and replaces the 7--20 December row of the 9 November
+plan below. The Kadriser slice moves to after 20 December. The lock's rule
+stays the same: check-ins on Fridays 27 November and 4, 11 and 18 December; a
+piece that slips moves the later ones; new ideas go on the 4 December list.
+
+**The goal by 20 December:** a scene built in Blender renders here when this
+renderer is picked from Blender's own Render Engine dropdown, close enough
+to Cycles to show the two side by side. There are two tracks. glTF comes
+first because the add-on hands the renderer a glTF file. Each piece runs on
+its own. The technical detail is in ROADMAP, under [step
+7](ROADMAP.md#step-7--triangle-meshes--gltf) and [the
+add-on](ROADMAP.md#blender-render-engine-add-on).
+
+| Dates | Piece | Done when |
+|---|---|---|
+| **Wed 25 Nov** | **G0.** Point lights get dimmer with distance, using the `falloff` triple that Lua already parses but nothing applies | A test shows that doubling the distance quarters the light. Every existing scene stays byte-identical (`baseline.sh --check`), because their falloff stays (1, 0, 0) |
+| **26--27 Nov** | **G1.** Vendor cgltf. `gr.gltf` loads the meshes in a `.glb` into the scene graph, with transforms flattened | A cube exported from Blender as `.glb` and as OBJ renders the same in one Lua scene |
+| **30 Nov--1 Dec** | **G2.** The camera comes from the `.glb` | One cube and one camera, rendered here and in Cycles from the same `.blend` at the same resolution: a difference image shows the silhouettes within a pixel |
+| **2--4 Dec** | **G3.** Vertex normals, base colour and the [stated material mapping](ROADMAP.md#plan-25-november----20-december), tried on one real model | A Blender scene with a real model renders smooth-shaded. Its frame time is recorded, and its mean colour is measured against Cycles the way step 9's was. **Step 7 is done** |
+| **7--8 Dec** | **G4.** Blender's lights: point lights from `KHR_lights_punctual`, and emissive materials | One point light in Blender gives a mean brightness here within 3% of Cycles |
+| **9 Dec** | **B0.** Float output: the renderer can write linear `.pfm` | A PFM, sRGB-encoded, matches the same render's PNG within 1/255 |
+| **10 Dec** | **B1.** The add-on's plumbing: a `RenderEngine` that fills the image with one colour | The engine appears in the Render Engine dropdown, and F12 shows the colour |
+| **11--15 Dec** | **B2.** The handoff. On F12 the add-on exports the scene to `.glb`, runs `build/raytracer` on it, and reads back the PFM | F12 on the G3 scene shows this renderer's image inside Blender, the same image the command line gives |
+| **16--17 Dec** | **B3.** Blender's settings: resolution, samples, progress and cancel | Ctrl+F12 renders a short turntable through Blender's frame loop, and Esc stops a render |
+| **18 Dec** | Draft the article ["From Lua and OBJ to Blender"](#from-lua-and-obj-to-blender-making-a-real-dcc-the-scene-editor) from the captures | Drafted. It's published when it's ready, not by 20 December |
+| **Every week** | 10 applications, two each weekday | Counted at the Friday check-in |
+
+**Who writes what.** The user writes the core of each piece:
+
+- the falloff;
+- the loader's walk over nodes and primitives;
+- the camera conversion;
+- the material mapping;
+- the add-on's `render()`.
+
+Claude explains each piece's trap before it starts, then reviews. Claude may
+write the plumbing: vendoring cgltf, CMake, and the comparison scripts.
+
+**If it slips, cut in this order.** B3 goes first. Then G4's emissive
+materials go, but point lights stay. Then G3's textures go, but the base
+colour factor stays. The camera match is never cut, because it's the
+article's hook.
+
+**Capture as you go**, for the article (the list is under
+[Planned](#from-lua-and-obj-to-blender-making-a-real-dcc-the-scene-editor)):
+
+- the "before" (a Lua + OBJ scene), on 25 November, before G1 begins;
+- the first wrong render in G2;
+- the camera match's difference image;
+- the add-on's first F12.
+
+**What this drops.** Kadriser waits until after 20 December. Some pieces are
+out of this window, and ROADMAP lists each one as after 20 December:
+
+- triangle emitters (aiming at an emissive mesh);
+- tangents and normal maps;
+- the Principled BSDF beyond glTF's own material model;
+- spot and sun lights;
+- viewport rendering.
+
 ### Revised 9 November: locked through 20 December
 
-This replaces the plans below, which stay as the record.
+This replaces the plans below, which stay as the record. From 25 November,
+the plan above replaces it.
 
 | Dates | Build | Done when |
 |---|---|---|
@@ -932,8 +998,9 @@ rules as the parts above: images into `docs/images/`, the broken one first.
 
 ### From Lua and OBJ to Blender: making a real DCC the scene editor
 
-*Decided 6 October 2026. Depends on ROADMAP step 7 (glTF 2.0 through cgltf),
-after the deadline.*
+*Decided 6 October 2026. Scheduled 24 November: step 7 and the add-on run
+25 November to 17 December, and the draft is due 18 December (see "Revised 24
+November" at the top).*
 
 **Why this one, for visibility.** It is the post a creative-tools team reads
 as "this person can plug a renderer into the tools artists actually use".
@@ -966,7 +1033,13 @@ the whole post.
 - **What stays Lua, and why** — tests and animation need exact, versioned
   scenes; Blender is for exploration.
 
-**Possible sequel:** the Blender render-engine add-on (ROADMAP, authoring
-tools item 3), where this renderer appears in Blender's render dropdown next
-to Cycles. That one needs this one first. A talk version of either is a
-Quarto + Reveal.js deck (see *Slides*).
+- **The add-on's first F12:** this renderer picked from Blender's Render
+  Engine dropdown, next to Cycles, and its image inside Blender's render
+  window. Screenshot the flat-colour version (B1) too: it's the plumbing
+  shown with nothing else in the way.
+
+**The ending, now in scope:** the [Blender render-engine
+add-on](ROADMAP.md#blender-render-engine-add-on). It was the possible sequel,
+and it's now planned for the same window, so the post can end on F12 inside
+Blender. If it runs long, the add-on becomes a sequel again. A talk version is
+a Quarto + Reveal.js deck (see *Slides*).

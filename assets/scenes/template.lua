@@ -238,9 +238,10 @@ end
 -- Point lights. colour is {r, g, b} and doubles as intensity — values above 1
 -- are allowed and are what a tone mapper would compress.
 --
--- falloff is {constant, linear, quadratic}. It is parsed and stored but the
--- shader never reads it, so lights currently do not attenuate with distance.
--- Pass {1, 0, 0}.
+-- falloff is {constant, linear, quadratic}: a light at distance d is divided
+-- by constant + linear*d + quadratic*d^2. {1, 0, 0} divides by exactly 1, so
+-- the light is the same at every distance; {0, 0, 1} is the physical
+-- inverse-square falloff, a quarter of the light at twice the distance.
 --
 -- Shadows are hard: one ray per light, fully lit or fully black.
 -- ---------------------------------------------------------------------------

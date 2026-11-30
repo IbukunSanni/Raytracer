@@ -28,8 +28,11 @@ published 24 November**, a week late ([dev.to](https://dev.to/ibukunsanni/making
 every step re-measured on the two Cornell boxes 13 November, [under Next Week
 10](#the-ladder-on-the-two-cornell-boxes-13-november)). The [portfolio
 site](#portfolio-site), planned for 23 November to 6 December, was already
-live on 10 November, so nothing is locked from 25 November to 6 December. The
-4 December check-in chooses what fills the last two weeks. *Ray Tracing: The
+live on 10 November, so nothing was locked from 25 November. **From 25
+November to 20 December: [step 7](#plan-25-november----20-december) (glTF)
+and the [Blender render-engine add-on](#blender-render-engine-add-on)**, chosen
+24 November (`ENGINEERING.md`, "Revised 24 November"). The first piece is
+point-light falloff, on 25 November. *Ray Tracing: The
 Next Week* is finished: chapter 10 and its top-level BVH were done 3 November,
 and the book's frame renders in 154 s. The rest of [making it
 fast](#making-it-fast) (tiles, stratified samples, NEE, the denoiser, the
@@ -60,7 +63,9 @@ and step 12 have no dates yet; see `ENGINEERING.md`.
 | RotYL | *The Rest of Your Life*: [light sampling](#step-10--emissive-geometry--next-event-estimation), [mixture densities](#step-11--multiple-importance-sampling) | ✅ 9 Nov: exit met | The mixture on the book's Cornell box: **5.0×** less variance per sample at **0.63×** the time, so **8.0×** at equal time; the same image within 0.9 standard errors |
 | — | Part 4, the speed article ([outline](ENGINEERING.md#the-parts)) | ✅ published 24 Nov, [dev.to](https://dev.to/ibukunsanni/making-it-fast-time-for-some-optimization-2n42); every step re-measured 13 Nov on the two Cornell boxes | [Every step on the two Cornell boxes](#the-ladder-on-the-two-cornell-boxes-13-november): the blocks **3.10×** and the vehicles **705×** per sample at 20 threads; ≈28× and more than 6,000× from one thread with no optimisations; images byte-identical throughout |
 | — | [Making it fast](#making-it-fast) | ⏸ after 20 Dec; rung 2 ✅ 3 Nov, from NW 10 | Every remaining speed-up measured on the same scenes: tiles, stratified samples, NEE, the denoiser |
-| 6, 7, 10, 11 | [Deferred](#5-deferred-past-the-deadline) | 10, 11: 🔨 from 4 Nov, in *The Rest of Your Life* · 6, 7: ⏸ after 20 Dec | Tiles, glTF, NEE, MIS |
+| 7 | [Triangle meshes + glTF](#step-7--triangle-meshes--gltf) | 🔨 25 Nov--8 Dec, [plan](#plan-25-november----20-december) | Point-light falloff, then a Blender cube and camera matching Cycles, then a real model and Blender's lights |
+| — | [Blender render-engine add-on](#blender-render-engine-add-on) | 🔨 9--17 Dec | Float output, then F12 inside Blender runs this renderer, then samples, progress, cancel and animation |
+| 6, 10, 11 | [Deferred](#5-deferred-past-the-deadline) | 10, 11: 🔨 from 4 Nov, in *The Rest of Your Life* · 6: ⏸ after 20 Dec | Tiles, NEE, MIS |
 | — | [Portfolio site](#portfolio-site) | ✅ v1 live 10 Nov, pieces 1–5 | WebGPU dragon viewer, 60 fps, picking |
 
 ✅ done · 🔨 in progress · ◇ stretch goal · ⏸ after the deadline
@@ -2735,7 +2740,7 @@ means dragging one in within Blender instead of writing Lua.
   vendors lodepng. tinygltf is C++ and pulls in a JSON library and
   `stb_image`. cgltf goes into `third_party/` beside glm, lodepng and Lua.
 - **Not before the deadline.** Step 9 is scored on OBJ on purpose; glTF is
-  this step.
+  this step. It is scheduled for 25 November to 8 December (below).
 
 - **First milestone, before materials or lights:** export one cube and one
   camera from Blender, load them, render them. Check the camera by rendering
@@ -2750,6 +2755,128 @@ means dragging one in within Blender instead of writing Lua.
 - **Lua stays for tests.** The furnace and every render test need exact,
   repeatable scenes in version control. glTF is for exploration scenes; see
   the open question at the end of §7.
+
+#### Plan, 25 November -- 20 December
+
+*Chosen 24 November; the schedule and the cut order are in `ENGINEERING.md`,
+"Revised 24 November". The user writes the core of each piece and Claude
+reviews it.*
+
+**Decided with the plan: Lua stays the driver.** A `.glb` enters through a Lua
+command, `gr.gltf`, which returns a node. A Lua scene can then mix a Blender
+export with hand-placed geometry, and the tests stay in Lua. This settles the
+open question at the end of §7.
+
+**The reference comes from the same file.** Step 9's Cycles reference
+(`scripts/make_blender_reference.py`) rebuilt each scene by hand from its
+`.lua`. From G2 on, Blender renders the `.blend` that was exported, so the two
+images can't drift apart. Reuse that script's pixel filter (a box one pixel
+wide) and its tone map; drop the hand-built geometry.
+
+**G0 — point lights fall off with distance (prerequisite).**
+
+- **The gap.** Blender's point lights fall off as 1/r². Here, the shadow-ray
+  loop in `src/render/integrator.cc` adds `light->colour` at every distance,
+  and `Light::falloff` is parsed from Lua but never read.
+- **The change.** Divide by `falloff[0] + falloff[1]*d + falloff[2]*d*d`,
+  where `d` is the length of the unnormalised shadow direction. No new Lua
+  syntax is needed.
+- **The gate.** Today's falloff is (1, 0, 0), so the light is divided by
+  exactly 1 and every float stays the same. The 18 baseline renders must come
+  out byte-identical.
+- **The test.** One light at distance d, then at 2d, with falloff (0, 0, 1):
+  the shading is a quarter of what it was.
+- **Retire** the "Light falloff" item in §7 when this lands.
+
+**G1 — cgltf and a cube.**
+
+- **Vendor.** `third_party/cgltf/cgltf.h`, a pinned release, with its MIT
+  licence beside it. One `.cc` defines `CGLTF_IMPLEMENTATION`. Add `*.glb
+  binary` to `.gitattributes`.
+- **Load.** `gr.gltf(name, path)` reads every mesh primitive. Accept only
+  `cgltf_primitive_type_triangles` and reject anything else by name.
+  Positions and indices go into the existing `Mesh`, so each mesh gets its
+  own BVH as it does today.
+- **Flatten.** `cgltf_node_transform_world` gives each node's world matrix.
+  Bake it into the positions at load time, so the per-ray graph walk sees one
+  flat node.
+- **Axes.** Keep the exporter's *+Y Up* option on, which is its default.
+  Blender is Z-up, and the exporter converts. This renderer has no fixed up:
+  the camera decides. So a `.glb`'s geometry and its camera (G2) must come
+  from the same export.
+- **The gate.** Export one cube from Blender twice: as `.glb`, and as OBJ
+  with +Y up. In the same Lua scene and camera, the two render within 1/255
+  per pixel. The vertex order may differ, so byte-identical isn't the bar.
+
+**G2 — the camera, the first milestone.**
+
+- **Read it.** `gr.gltf_camera(path)` returns `eye, view, up, fovy` for
+  `gr.render`.
+- **Convert it.** A glTF camera looks down its local −Z with +Y up. So:
+  - `eye` is the world matrix times (0, 0, 0, 1);
+  - `view` is the world matrix times (0, 0, −1, 0);
+  - `up` is the world matrix times (0, 1, 0, 0).
+- **The field of view.** `yfov` is vertical and in radians. `gr.render`'s
+  field of view is vertical too (`fovy`, `src/render/camera.h`), so only the
+  unit changes. Blender's sensor fit decides which axis the lens measures,
+  and the exporter turns that into `yfov`. Check a portrait frame as well as
+  a landscape one.
+- **The gate.** Render the cube at Blender's resolution, here and in Cycles.
+  Threshold both into silhouettes and difference them. The edges must agree
+  within a pixel. Show that as a figure; "looks right" isn't enough.
+- **Capture** the first wrong render before fixing it. The likely one is a
+  scene turned 90° because the axis conversion ran twice or not at all.
+
+**G3 — normals, base colour, materials and one real model.**
+
+- **Normals.** Read the `NORMAL` accessor and interpolate it with the
+  barycentric weights that the triangle test already hands to the hit
+  (step 9). OBJ's `vn` can come along the same way, but it isn't required.
+- **UVs.** `TEXCOORD_0` fills the UVs that step 9 already reads.
+- **Base colour.** Read `pbr_metallic_roughness.base_color_factor`, and its
+  texture when it has one. A `.glb` embeds its images as PNG or JPEG bytes:
+  decode PNG from memory with lodepng. For JPEG, warn and fall back to the
+  factor.
+- **The material mapping, as a stated decision:**
+  - `KHR_materials_transmission` above 0.5 → dielectric, with the index of
+    refraction from `KHR_materials_ior` (default 1.5);
+  - otherwise metallic above 0.5 → metal, with fuzz from roughness;
+  - otherwise → Lambertian from base colour.
+  - What's lost: roughness on non-metals, specular tint and sheen. Write that
+    down in the loader and in the article.
+- **The gate.** One real model (the drone is already credited) in a Blender
+  scene. It renders smooth-shaded, its frame time is recorded, and its mean
+  colour against Cycles is measured the way step 9's was. That meets this
+  step's *Done when*.
+
+**G4 — Blender's lights.**
+
+- **Point lights.** Each `KHR_lights_punctual` point light becomes a `Light`
+  at its node's world position, with colour equal to `color × intensity` and
+  falloff (0, 0, 1).
+- **Spot and sun lights** are skipped with a warning. Both are after
+  20 December.
+- **Units.** Export with *Lighting Mode: Unitless*. The default, *Standard*,
+  writes candela, which multiplies by the 683 lm/W luminous efficacy. Unitless
+  should write watts / 4π, which is a point light's radiant intensity. Check
+  this against Cycles rather than trusting it.
+- **Soft shadows.** In Blender, set the light's radius to 0. Otherwise
+  Cycles renders a small sphere light, with soft shadows that a point light
+  here can't match.
+- **Emissive materials.** `emissive_factor` × `KHR_materials_emissive_strength`
+  goes to `GeometryNode::SetEmission`. A path finds such a mesh only by BSDF
+  sampling: `SampledShapes` aims only at quads and spheres, so aiming at
+  triangles is after 20 December.
+- **The gate.** A scene lit by one point light: its mean brightness here is
+  within 3% of Cycles.
+
+**After 20 December:**
+
+- triangle emitters in `SampledShapes`;
+- spot and sun lights;
+- tangents and normal maps;
+- textures for metallic-roughness and emission;
+- animation from glTF (step 12).
 
 ### Step 10 — Emissive geometry + next event estimation
 
@@ -2969,6 +3096,7 @@ Cheapest first:
    and shows the result inside Blender, which is how external engines like
    LuxCore plug in. It depends on 2: the add-on hands over a glTF file. A
    strong portfolio piece for creator-tools roles, but only once 2 works.
+   **Scheduled 9--17 December;** the plan is [below](#blender-render-engine-add-on).
 4. **A GLFW + Dear ImGui viewer** (a weekend or two). A window that shows the
    image refining as samples accumulate, with sliders for the parameters.
    Useful for debugging samplers; it is not a mesh editor. The accumulation it
@@ -2979,6 +3107,88 @@ Cheapest first:
 
 **Order:** 0 whenever it helps, 1 once re-running by hand gets tedious, 2 as
 step 7, then 3. Do 4 once parameter-tweaking is frequent enough to justify it.
+
+### Blender render-engine add-on
+
+| | |
+|---|---|
+| **Goal** | This renderer listed in Blender's Render Engine dropdown, rendering the open scene on F12 and showing it inside Blender |
+| **Done when** | F12 on a Blender scene shows this renderer's image, the same one the command line gives; Ctrl+F12 renders a short animation; Esc cancels |
+| **Why it matters** | Creative-tools renderer teams value DCC (digital content creation) plugin work. Maxon's Redshift for Archviz posting asked for DCC/CAD plugin experience |
+| **Status** | Scheduled 9--17 December, after [step 7](#plan-25-november----20-december); the dates are in `ENGINEERING.md`, "Revised 24 November" |
+
+*Chosen 11 November as what "Blender connection" means: more than using
+Blender to edit scenes. The add-on hands the renderer a `.glb`, so it comes
+after step 7's G1--G3.* It lives in `blender/raytracer_engine/__init__.py`.
+It's a legacy add-on with `bl_info`, installed in Blender 5.0 through *Install
+from Disk*; an extension manifest can come later. The user writes `render()`,
+and Claude reviews it.
+
+**B0 — float output.**
+
+- **Why.** Blender wants linear float pixels. Today the renderer writes only
+  8-bit PNG, which clips a lamp's radiance of 15 to 1 before Blender's view
+  transform ever sees it.
+- **The change.** `Image::SavePfm`, picked when the output name ends in
+  `.pfm`. PFM is the smallest float format:
+  - a three-line header, `PF`, `width height`, and `-1.0` (negative means
+    little-endian);
+  - then raw linear RGB floats, with no tone map;
+  - rows stored from the bottom up, which is the order Blender wants.
+- **The gate.** Read the PFM with numpy and sRGB-encode it. It matches the
+  same render's PNG within 1/255.
+
+**B1 — the plumbing.**
+
+- **The engine.** `class RaytracerEngine(bpy.types.RenderEngine)`, with
+  `bl_idname = "RAYTRACER"`. Its `render(self, depsgraph)` does three things:
+  - reads the size: `resolution_x` and `resolution_y`, times
+    `resolution_percentage / 100`;
+  - calls `begin_result`;
+  - fills the Combined pass with one RGBA colour, then calls `end_result`.
+- **The gate.** The engine appears in the dropdown, and F12 shows the colour.
+- **The trap: hidden panels.** A custom engine hides most of the Properties
+  panels. Add `"RAYTRACER"` to the `COMPAT_ENGINES` of the panels it needs:
+  output dimensions, camera and light.
+
+**B2 — the handoff through files.**
+
+- **On F12:**
+  1. Export the scene to a temporary `.glb` with cameras and lights on, *+Y
+     Up* and *Lighting Mode: Unitless* (step 7, G4).
+  2. Write a three-line Lua driver: `gr.gltf`, `gr.gltf_camera`, and
+     `gr.render` to a `.pfm`.
+  3. Run `build/raytracer` on the driver with `subprocess`.
+  4. Read the PFM with numpy, which ships with Blender, and add alpha 1. Its
+     rows are already bottom-up, so assign it straight to the Combined pass.
+- **The renderer's path** is an add-on preference (`AddonPreferences`, with a
+  file-path property), not a hard-coded path.
+- **The gate.** F12 on step 7's G3 scene gives the same pixels as the PFM from
+  the command line.
+- **The trap: threads.** F12 calls `render()` off the main thread, and
+  `bpy.ops` exporters may not be safe there. Try it first. If it fails,
+  export from a `render_pre` handler, or read the depsgraph and write the
+  file directly.
+
+**B3 — Blender's settings.**
+
+- **Samples:** a scene property, shown in the engine's own panel and passed
+  to the renderer as `RT_SPP`.
+- **Progress:** read the renderer's progress output while the subprocess
+  runs, and feed it to `update_progress`.
+- **Cancel:** poll `test_break()`, and terminate the subprocess when it's
+  true.
+- **Animation:** Ctrl+F12 calls `render()` once a frame. Each call exports the
+  current frame, so an animation renders through Blender's own frame loop.
+- **The gate.** A turntable of about 24 frames at a small size renders through
+  Ctrl+F12, and Esc stops a frame within a second.
+
+**After 20 December:**
+
+- translating the Principled BSDF beyond glTF's mapping;
+- viewport rendering (`view_update` and `view_draw`);
+- tiles streamed into Blender as they finish;
+- calling the renderer in-process instead of as a subprocess.
 
 ### A tool for creatives (idea, 2 November)
 
@@ -3249,8 +3459,11 @@ Cheap and worth folding in when you are next in the relevant file.
         The gate is the usual one: byte-identical renders, since nothing is
         computed differently. Interview line: *an alias documents intent; a
         strong type enforces it.*
-- [ ] **Light falloff** — `Light::falloff` is parsed and never read. Subsumed
-      by step 10, but a two-line win before then.
+- [x] **Light falloff** — `Light::falloff` was parsed and never read. Done
+      30 November as step 7's G0: each shadow ray's contribution is divided
+      by `c0 + c1*d + c2*d^2`. The default (1, 0, 0) divides by exactly 1, so
+      all 18 baseline renders stayed byte-identical; `light_test` checks
+      inverse-square, the default and (1, 1, 1).
 - [ ] **Stratify the pixel jitter and the aperture disk.** Both are drawn
       independently at random, so `samples x lens_samples` is only a product
       and `lens_samples` means nothing on its own (step 5). Stratifying both
@@ -3320,8 +3533,9 @@ scene layer does today. Decide then whether Lua stays as the scene/animation
 driver with glTF only for geometry, or whether glTF takes over. The animation
 pipeline currently depends on Lua. *Leaning, 24 September:* both, split by
 job. Lua keeps the tests and the animation, because both need exact, versioned
-scenes; glTF from Blender becomes the route for exploration scenes. Revisit
-when step 7 starts.
+scenes; glTF from Blender becomes the route for exploration scenes.
+*Settled 24 November, when step 7 was planned:* both. A `.glb` enters a Lua
+scene through `gr.gltf`, and Lua stays the driver.
 
 **Deliberately kept:** `polyroots.cc` is 1079 lines of which only
 `QuadraticRoots` is called, but its cubic and quartic solvers are most of the

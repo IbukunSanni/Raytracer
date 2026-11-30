@@ -3,7 +3,7 @@
 #
 #     cmake --build build && ctest --test-dir build --output-on-failure
 #
-# Thirteen binaries, split by what a failure would mean.
+# Fourteen binaries, split by what a failure would mean.
 #
 #   bsdf_test    a material is wrong. It links the material code and
 #                nothing else -- no scene, no image, no renderer -- so it
@@ -12,6 +12,10 @@
 #   aperture_test  a lens opening is the wrong shape. Header-only, and it
 #                touches nothing a material can reach, so it stays green
 #                through any change to the BSDFs.
+#
+#   light_test   a point light dims by the wrong amount with distance, or
+#                the default falloff is not exactly 1. It links the light
+#                code and nothing else.
 #
 #   render_test  a picture is wrong. It runs the raytracer as a subprocess
 #                and reads the PNG back, so it also covers the path loop,
@@ -105,6 +109,10 @@ add_doctest_binary(bsdf_test
     ${CMAKE_SOURCE_DIR}/src/scene/material.cc)
 
 add_doctest_binary(aperture_test aperture_test.cc)
+
+add_doctest_binary(light_test
+    light_test.cc
+    ${CMAKE_SOURCE_DIR}/src/scene/light.cc)
 
 add_doctest_binary(texture_test
     texture_test.cc
