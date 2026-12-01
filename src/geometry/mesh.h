@@ -41,6 +41,9 @@ class Mesh : public Primitive {
   explicit Mesh(const std::string& fname);
   Mesh(std::vector<glm::vec3>& complete_verts,
        const std::vector<glm::vec3>& faces);
+  // Takes ownership of vertices and faces already in their final place, as a
+  // glTF file's are once its node transforms are applied. No UVs.
+  Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces);
   // static so the BVH can test triangles without holding a Mesh. Defined out
   // of line, so a caller in another file pays a call per triangle; defining
   // it inline here, or building with -flto, removes that cost.

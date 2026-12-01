@@ -3,7 +3,7 @@
 #
 #     cmake --build build && ctest --test-dir build --output-on-failure
 #
-# Fourteen binaries, split by what a failure would mean.
+# Fifteen binaries, split by what a failure would mean.
 #
 #   bsdf_test    a material is wrong. It links the material code and
 #                nothing else -- no scene, no image, no renderer -- so it
@@ -27,6 +27,10 @@
 #
 #   mesh_test    a mesh hands back the wrong (u, v). It links the geometry
 #                code, like bvh_test, and reads small OBJs it writes itself.
+#
+#   gltf_test    a glTF file loads with a triangle in the wrong place, or a
+#                primitive that is not triangles loads at all. It links the
+#                loader and the geometry code, and writes its own .gltf.
 #
 #   quad_test    a quad is hit in the wrong place, reports the wrong (u, v),
 #                turns its normal away from the ray, or samples directions
@@ -136,6 +140,16 @@ add_doctest_binary(mesh_test
     ${CMAKE_SOURCE_DIR}/src/geometry/primitive.cc
     ${CMAKE_SOURCE_DIR}/src/core/log.cc
     ${CMAKE_SOURCE_DIR}/src/math/polyroots.cc)
+
+add_doctest_binary(gltf_test
+    gltf_test.cc
+    ${CMAKE_SOURCE_DIR}/src/geometry/gltf.cc
+    ${CMAKE_SOURCE_DIR}/src/geometry/bvh.cc
+    ${CMAKE_SOURCE_DIR}/src/geometry/mesh.cc
+    ${CMAKE_SOURCE_DIR}/src/geometry/primitive.cc
+    ${CMAKE_SOURCE_DIR}/src/core/log.cc
+    ${CMAKE_SOURCE_DIR}/src/math/polyroots.cc)
+target_include_directories(gltf_test SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 
 add_doctest_binary(quad_test
     quad_test.cc

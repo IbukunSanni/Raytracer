@@ -32,12 +32,13 @@ endif()
 # Vendored dependencies
 #
 # This is a CPU renderer: no OpenGL, no windowing, no GUI. It needs
-# exactly three third-party pieces, all vendored under third_party/ so
-# the repo builds with nothing installed but a compiler and CMake.
+# five third-party pieces, all vendored under third_party/ so the repo
+# builds with nothing installed but a compiler and CMake.
 #
 #   glm     header-only vector/matrix math
 #   lodepng PNG encode/decode
 #   lua     scene description language
+#   cgltf   single-header glTF 2.0 parser (v1.15), compiled by gltf.cc
 #   doctest single-header test framework, used only by tests/
 #
 # These are marked SYSTEM so their warnings are not ours to fix.
@@ -73,6 +74,7 @@ add_executable(raytracer
 
     src/geometry/primitive.cc
     src/geometry/mesh.cc
+    src/geometry/gltf.cc
     src/geometry/bvh.cc
 
     src/scene/scene_node.cc

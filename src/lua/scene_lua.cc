@@ -33,6 +33,7 @@
 
 #include "core/log.h"
 #include "core/tone_map.h"
+#include "geometry/gltf.h"
 #include "geometry/mesh.h"
 #include "geometry/primitive.h"
 #include "render/aperture.h"
@@ -294,6 +295,34 @@ extern "C" int GrMeshCmd(lua_State* state) {
   if (i == mesh_map.end()) {
     mesh = new Mesh(obj_fname);
     mesh_map[sfname] = mesh;
+  } else {
+    mesh = i->second;
+  }
+
+  return PushNode(state, new GeometryNode(name, mesh));
+}
+
+// gr.gltf(name, 'path/to/scene.glb')
+// Every triangle in the file, flattened to world space, as one mesh. A file
+// that fails to load stops the scene with the loader's reason.
+extern "C" int GrGltfCmd(lua_State* state) {
+  GRLUA_DEBUG_CALL;
+
+  const char* name = luaL_checkstring(state, 1);
+  const std::string path = luaL_checkstring(state, 2);
+
+  auto i = mesh_map.find(path);
+  Mesh* mesh = nullptr;
+  if (i == mesh_map.end()) {
+    GltfTriangles tris;
+    std::string error;
+    if (!LoadGltfTriangles(path, &tris, &error)) {
+      return luaL_error(state, "gr.gltf: %s", error.c_str());
+    }
+    LOG_DEBUG(kGeom) << "gltf " << path << ": " << tris.vertices.size()
+                     << " verts, " << tris.faces.size() << " faces";
+    mesh = new Mesh(std::move(tris.vertices), std::move(tris.faces));
+    mesh_map[path] = mesh;
   } else {
     mesh = i->second;
   }
@@ -1050,6 +1079,7 @@ static const luaL_Reg kGrlibFunctions[] = {
     {"quad", GrQuadCmd},
     {"constant_medium", GrConstantMediumCmd},
     {"mesh", GrMeshCmd},
+    {"gltf", GrGltfCmd},
     {"light", GrLightCmd},
     // The raw positional binding. gr.render itself is defined by the Lua
     // shim below, which accepts a named-parameter table and forwards here.
