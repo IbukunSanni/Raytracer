@@ -11,5 +11,6 @@ third_party/** -text
 # Binary assets: never normalise, never diff as text.
 *.png binary
 *.obj binary
+*.glb binary
 *.blend binary
 *.mp4 binary

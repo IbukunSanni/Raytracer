@@ -2805,8 +2805,17 @@ wide) and its tone map; drop the hand-built geometry.
   the camera decides. So a `.glb`'s geometry and its camera (G2) must come
   from the same export.
 - **The gate.** Export one cube from Blender twice: as `.glb`, and as OBJ
-  with +Y up. In the same Lua scene and camera, the two render within 1/255
-  per pixel. The vertex order may differ, so byte-identical isn't the bar.
+  with +Y up. In the same Lua scene and camera, `RT_VIEW=albedo` renders
+  the two bit-identical, and `RT_VIEW=normal` differs only at a few edge
+  pixels. **Met 1 December:** albedo identical, normal 6 channels apart.
+- **Why not the shaded render.** The first gate, shaded within 1/255,
+  failed at 19/255 in full-width bands. The OBJ rounds vertices to 6
+  decimals, so at an edge one sample hits a different triangle. Each
+  thread draws one random stream across its band of rows, so from that
+  sample on, the rest of the band gets different noise. Same geometry,
+  decorrelated noise. In the albedo and normal views a sample's colour is
+  its first hit, with no bounces, so a diverging sample changes only its
+  own pixel and the comparison sees geometry alone.
 
 **G2 — the camera, the first milestone.**
 

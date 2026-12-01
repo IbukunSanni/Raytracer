@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 #include "core/log.h"
 #include "core/stats.h"
@@ -425,5 +426,10 @@ Mesh::Mesh(std::vector<glm::vec3>& complete_verts,
                               static_cast<size_t>(faces[i].z)));
   }
 
+  bvh_.Build(vertices_, faces_, BVH::Split());
+}
+
+Mesh::Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces)
+    : vertices_(std::move(vertices)), faces_(std::move(faces)) {
   bvh_.Build(vertices_, faces_, BVH::Split());
 }
