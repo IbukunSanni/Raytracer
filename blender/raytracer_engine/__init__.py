@@ -124,7 +124,7 @@ def read_pfm(path):
         raise ValueError(f"{path} is not a colour PFM")
     width, height, scale = int(tokens[1]), int(tokens[2]), float(tokens[3])
     dtype = "<f4" if scale < 0 else ">f4"
-    pixels = np.frombuffer(data[-width * height * 12:], dtype=dtype)
+    pixels = np.frombuffer(data[-width * height * 12 :], dtype=dtype)
     return pixels.reshape(height, width, 3)
 
 
@@ -135,12 +135,23 @@ def export_glb(path, frame):
         scene.frame_set(frame)
     # Without export_current_frame the exporter poses every animated object
     # at frame 0, and each frame of Ctrl+F12 comes out the same.
+    # The renderer applies no skins, so rigged meshes must arrive already
+    # posed (export_skins=False), and objects parented to bones must be placed
+    # by the posed bone, not the rest pose, or they end up inside the mesh.
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format="GLB", export_yup=True,
-        export_cameras=True, export_lights=True,
+        filepath=path,
+        export_format="GLB",
+        export_yup=True,
+        export_cameras=True,
+        export_lights=True,
         export_import_convert_lighting_mode="COMPAT",
-        export_animations=False, export_current_frame=True,
-        export_apply=True, use_renderable=True)
+        export_animations=False,
+        export_current_frame=True,
+        export_apply=True,
+        use_renderable=True,
+        export_skins=False,
+        export_rest_position_armature=False,
+    )
 
 
 # Exports waiting for the main thread: (path, frame, done event, errors).
@@ -180,8 +191,10 @@ class RaytracerEngine(bpy.types.RenderEngine):
         renderer = bpy.context.preferences.addons[__name__].preferences
         renderer = bpy.path.abspath(renderer.renderer_path)
         if not os.path.isfile(renderer):
-            self.report({"ERROR"}, "Raytracer: set the renderer's path in "
-                        "the add-on's preferences")
+            self.report(
+                {"ERROR"},
+                "Raytracer: set the renderer's path in " "the add-on's preferences",
+            )
             return
         if scene.camera is None:
             self.report({"ERROR"}, "Raytracer: the scene has no camera")
@@ -196,8 +209,15 @@ class RaytracerEngine(bpy.types.RenderEngine):
             self.update_stats("", "Raytracer: exporting")
             if not self.export_on_main_thread(glb, scene.frame_current):
                 return
-            write_driver(driver, glb, pfm, width, height,
-                         world_radiance(scene), settings.max_depth)
+            write_driver(
+                driver,
+                glb,
+                pfm,
+                width,
+                height,
+                world_radiance(scene),
+                settings.max_depth,
+            )
 
             if not self.run_renderer(renderer, driver, settings.samples):
                 return
@@ -244,15 +264,20 @@ class RaytracerEngine(bpy.types.RenderEngine):
         """Runs the renderer to the end. False if it failed or was stopped."""
         env = dict(os.environ, RT_SPP=str(samples))
         process = subprocess.Popen(
-            [renderer, driver], env=env, text=True,
+            [renderer, driver],
+            env=env,
+            text=True,
             cwd=os.path.dirname(driver),
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
 
         # A reader thread, so a quiet renderer never blocks the Esc check.
         lines = queue.Queue()
-        threading.Thread(target=pump_lines, args=(process.stdout, lines),
-                         daemon=True).start()
+        threading.Thread(
+            target=pump_lines, args=(process.stdout, lines), daemon=True
+        ).start()
         log = []
         self.update_stats("", "Raytracer: rendering")
         while True:
@@ -272,8 +297,9 @@ class RaytracerEngine(bpy.types.RenderEngine):
 
         if process.returncode != 0:
             tail = "".join(log[-5:]).strip()
-            self.report({"ERROR"}, f"Raytracer failed ({process.returncode}): "
-                        f"{tail}")
+            self.report(
+                {"ERROR"}, f"Raytracer failed ({process.returncode}): " f"{tail}"
+            )
             return False
         self.update_progress(1.0)
         return True
@@ -323,8 +349,7 @@ CLASSES = (
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Scene.raytracer = bpy.props.PointerProperty(
-        type=RaytracerSettings)
+    bpy.types.Scene.raytracer = bpy.props.PointerProperty(type=RaytracerSettings)
     for panel in builtin_panels():
         panel.COMPAT_ENGINES.add(ENGINE_ID)
     bpy.app.timers.register(run_queued_exports, persistent=True)
