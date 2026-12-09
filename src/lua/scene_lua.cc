@@ -303,7 +303,9 @@ extern "C" int GrMeshCmd(lua_State* state) {
 }
 
 // gr.gltf(name, 'path/to/scene.glb')
-// Every triangle in the file, flattened to world space, as one mesh. A file
+// Every triangle in the file, flattened to world space, with the file's own
+// materials. A file with one material gives a geometry node, so set_material
+// can replace it; with more, a plain node holding one child for each. A file
 // that fails to load stops the scene with the loader's reason.
 extern "C" int GrGltfCmd(lua_State* state) {
   GRLUA_DEBUG_CALL;
@@ -311,23 +313,84 @@ extern "C" int GrGltfCmd(lua_State* state) {
   const char* name = luaL_checkstring(state, 1);
   const std::string path = luaL_checkstring(state, 2);
 
-  auto i = mesh_map.find(path);
-  Mesh* mesh = nullptr;
-  if (i == mesh_map.end()) {
-    GltfTriangles tris;
-    std::string error;
-    if (!LoadGltfTriangles(path, &tris, &error)) {
-      return luaL_error(state, "gr.gltf: %s", error.c_str());
-    }
-    LOG_DEBUG(kGeom) << "gltf " << path << ": " << tris.vertices.size()
-                     << " verts, " << tris.faces.size() << " faces";
-    mesh = new Mesh(std::move(tris.vertices), std::move(tris.faces));
-    mesh_map[path] = mesh;
-  } else {
-    mesh = i->second;
+  std::vector<GltfTriangles> parts;
+  std::string error;
+  if (!LoadGltfTriangles(path, &parts, &error)) {
+    return luaL_error(state, "gr.gltf: %s", error.c_str());
   }
 
-  return PushNode(state, new GeometryNode(name, mesh));
+  SceneNode* group = parts.size() == 1 ? nullptr : new SceneNode(name);
+  for (GltfTriangles& part : parts) {
+    LOG_DEBUG(kGeom) << "gltf " << path << ": " << part.vertices.size()
+                     << " verts, " << part.faces.size() << " faces";
+    const bool is_glass =
+        dynamic_cast<DielectricMaterial*>(part.material) != nullptr;
+    GeometryNode* node = new GeometryNode(
+        name,
+        new Mesh(std::move(part.vertices), std::move(part.faces),
+                 std::move(part.normals), std::move(part.uvs), is_glass),
+        part.material);
+    if (part.emission != glm::vec3(0.0f)) {
+      node->SetEmission(std::make_shared<SolidColor>(part.emission));
+    }
+    if (group == nullptr) return PushNode(state, node);
+    group->AddChild(node);
+  }
+  return PushNode(state, group);
+}
+
+// eye, view, up, fov = gr.gltf_camera('path/to/scene.glb')
+// The file's first camera, in world space, ready for gr.render's eye, view,
+// up and fov. fov is in degrees, like the one gr.render takes.
+extern "C" int GrGltfCameraCmd(lua_State* state) {
+  GRLUA_DEBUG_CALL;
+
+  const std::string path = luaL_checkstring(state, 1);
+  GltfCamera camera;
+  std::string error;
+  if (!LoadGltfCamera(path, &camera, &error)) {
+    return luaL_error(state, "gr.gltf_camera: %s", error.c_str());
+  }
+  for (const glm::vec3& v : {camera.eye, camera.view, camera.up}) {
+    lua_createtable(state, 3, 0);
+    for (int k = 0; k < 3; ++k) {
+      lua_pushnumber(state, v[k]);
+      lua_rawseti(state, -2, k + 1);
+    }
+  }
+  lua_pushnumber(state, camera.fovy_degrees);
+  return 4;
+}
+
+static int PushLight(lua_State* state, const Light& light) {
+  GrLightUd* data =
+      static_cast<GrLightUd*>(lua_newuserdata(state, sizeof(GrLightUd)));
+  data->light = new Light(light);
+
+  luaL_newmetatable(state, "gr.light");
+  lua_setmetatable(state, -2);
+
+  return 1;
+}
+
+// lights = gr.gltf_lights('path/to/scene.glb')
+// The file's point lights, as the list gr.render's lights field takes. Export
+// from Blender with Lighting Mode: Unitless.
+extern "C" int GrGltfLightsCmd(lua_State* state) {
+  GRLUA_DEBUG_CALL;
+
+  const std::string path = luaL_checkstring(state, 1);
+  std::vector<Light> lights;
+  std::string error;
+  if (!LoadGltfLights(path, &lights, &error)) {
+    return luaL_error(state, "gr.gltf_lights: %s", error.c_str());
+  }
+  lua_newtable(state);
+  for (size_t k = 0; k < lights.size(); ++k) {
+    PushLight(state, lights[k]);
+    lua_rawseti(state, -2, static_cast<lua_Integer>(k) + 1);
+  }
+  return 1;
 }
 
 // gr.light({x,y,z}, {r,g,b} [, {const, linear, quadratic}])
@@ -335,12 +398,7 @@ extern "C" int GrGltfCmd(lua_State* state) {
 extern "C" int GrLightCmd(lua_State* state) {
   GRLUA_DEBUG_CALL;
 
-  // Checked before lua_newuserdata below, which pushes a value onto the
-  // stack and would otherwise land on top of, and hide, a missing arg 3.
   const bool has_falloff = !lua_isnoneornil(state, 3);
-
-  GrLightUd* data = (GrLightUd*)lua_newuserdata(state, sizeof(GrLightUd));
-  data->light = 0;
 
   Light l;
 
@@ -357,12 +415,7 @@ extern "C" int GrLightCmd(lua_State* state) {
     l.falloff[2] = 0.0;
   }
 
-  data->light = new Light(l);
-
-  luaL_newmetatable(state, "gr.light");
-  lua_setmetatable(state, -2);
-
-  return 1;
+  return PushLight(state, l);
 }
 
 // Render a scene. `lights` may be empty -- ambient/background is enough to
@@ -1080,6 +1133,8 @@ static const luaL_Reg kGrlibFunctions[] = {
     {"constant_medium", GrConstantMediumCmd},
     {"mesh", GrMeshCmd},
     {"gltf", GrGltfCmd},
+    {"gltf_camera", GrGltfCameraCmd},
+    {"gltf_lights", GrGltfLightsCmd},
     {"light", GrLightCmd},
     // The raw positional binding. gr.render itself is defined by the Lua
     // shim below, which accepts a named-parameter table and forwards here.

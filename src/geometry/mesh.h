@@ -41,9 +41,13 @@ class Mesh : public Primitive {
   explicit Mesh(const std::string& fname);
   Mesh(std::vector<glm::vec3>& complete_verts,
        const std::vector<glm::vec3>& faces);
-  // Takes ownership of vertices and faces already in their final place, as a
-  // glTF file's are once its node transforms are applied. No UVs.
-  Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces);
+  // Takes ownership of vertices and faces already in their final place, with
+  // a normal and a (u, v) for each vertex. A zero normal means flat shading.
+  // With `keep_outward` a hit's normal points out of the mesh instead of
+  // toward the ray, which is how glass tells entering from leaving.
+  Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces,
+       std::vector<glm::vec3>&& normals, std::vector<glm::vec2>&& uvs,
+       bool keep_outward);
   // static so the BVH can test triangles without holding a Mesh. Defined out
   // of line, so a caller in another file pays a call per triangle; defining
   // it inline here, or building with -flto, removes that cost.
@@ -69,8 +73,14 @@ class Mesh : public Primitive {
   glm::vec2 UVAt(size_t face_index, float beta, float gamma) const;
 
  private:
+  // Fills `hit` for a ray meeting a face at barycentric (beta, gamma).
+  void FillHit(const Ray& ray, float t, size_t face_index, float beta,
+               float gamma, HitRecord& hit) const;
+
   std::vector<glm::vec3> vertices_;
   std::vector<Triangle> faces_;
+  std::vector<glm::vec3> normals_;  // one per vertex, or empty: flat shaded
+  bool keep_outward_ = false;
   std::vector<glm::vec2> uvs_;  // the OBJ's vt lines, in file order
   std::vector<TriangleUV> face_uvs_;
   BVH bvh_;

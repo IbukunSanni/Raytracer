@@ -273,7 +273,6 @@ bool Mesh::IsTriangleIntersection(Ray& ray, glm::vec3 vert0, glm::vec3 vert1,
 bool Mesh::LinearScan(Ray& ray, float t0_float, float t1_float,
                       HitRecord& hit) const {
   bool is_hit = false;
-  glm::vec3 normal_vec = glm::vec3();
   float new_t1float = t1_float;
   size_t best_face = 0;
   float best_beta = 0.0f, best_gamma = 0.0f;
@@ -292,24 +291,51 @@ bool Mesh::LinearScan(Ray& ray, float t0_float, float t1_float,
       best_face = face_index;
       best_beta = beta;
       best_gamma = gamma;
-      glm::vec3 face_vec1 = vertices_[face.v1] - vertices_[face.v2];
-      glm::vec3 face_vec2 = vertices_[face.v2] - vertices_[face.v3];
-      normal_vec = cross(face_vec1, face_vec2);
     }
   }
   if (!is_hit) {
     return false;
   }
-  // Flipping the normals
-  if (dot(ray.GetDirection(), normal_vec) > 0) {
+  FillHit(ray, new_t1float, best_face, best_beta, best_gamma, hit);
+  return true;
+}
+
+void Mesh::FillHit(const Ray& ray, float t, size_t face_index, float beta,
+                   float gamma, HitRecord& hit) const {
+  const Triangle& face = faces_[face_index];
+  glm::vec3 normal_vec = cross(vertices_[face.v1] - vertices_[face.v2],
+                               vertices_[face.v2] - vertices_[face.v3]);
+  if (!keep_outward_ && dot(ray.GetDirection(), normal_vec) > 0) {
     normal_vec = -normal_vec;
   }
 
-  hit.SetHit(new_t1float, ray.GetPointAtT(new_t1float), normal_vec);
-  const glm::vec2 uv = UVAt(best_face, best_beta, best_gamma);
+  glm::vec3 point = ray.GetPointAtT(t);
+  if (!normals_.empty()) {
+    const float alpha = 1.0f - beta - gamma;
+    // From the corners, the point lies on the face to within rounding. Far
+    // from the ray's origin, origin + t * direction can land under it, and
+    // the next ray would then hit this same face.
+    // shortcut: meshes without vertex normals keep the point above, to leave
+    // their renders unchanged; widen this when those are re-baselined.
+    point = alpha * vertices_[face.v1] + beta * vertices_[face.v2] +
+            gamma * vertices_[face.v3];
+    glm::vec3 smooth_vec = alpha * normals_[face.v1] +
+                           beta * normals_[face.v2] + gamma * normals_[face.v3];
+    if (dot(smooth_vec, normal_vec) < 0) smooth_vec = -smooth_vec;
+    // Near a silhouette the smooth normal can tip to the far side of the ray,
+    // where a reflection would go into the surface. The face's own normal
+    // stands in there, and for a zero or NaN smooth one.
+    if (dot(ray.GetDirection(), smooth_vec) *
+            dot(ray.GetDirection(), normal_vec) >
+        0) {
+      normal_vec = smooth_vec;
+    }
+  }
+
+  hit.SetHit(t, point, normal_vec);
+  const glm::vec2 uv = UVAt(face_index, beta, gamma);
   hit.SetUV(uv.x, uv.y);
   hit.SetMaterial(nullptr);
-  return is_hit;
 }
 
 // Set BVH_VERIFY=1 in the environment to run BOTH paths on every ray
@@ -386,18 +412,7 @@ bool Mesh::IsHit(Ray& ray, float t0_float, float t1_float, HitRecord& hit) {
 
   if (!is_hit) return false;
 
-  const Triangle& face = faces_[bvh_hit.face_index];
-  glm::vec3 face_vec1 = vertices_[face.v1] - vertices_[face.v2];
-  glm::vec3 face_vec2 = vertices_[face.v2] - vertices_[face.v3];
-  glm::vec3 normal_vec = cross(face_vec1, face_vec2);
-  if (dot(ray.GetDirection(), normal_vec) > 0) {
-    normal_vec = -normal_vec;
-  }
-
-  hit.SetHit(bvh_hit.t, ray.GetPointAtT(bvh_hit.t), normal_vec);
-  const glm::vec2 uv = UVAt(bvh_hit.face_index, bvh_hit.beta, bvh_hit.gamma);
-  hit.SetUV(uv.x, uv.y);
-  hit.SetMaterial(nullptr);
+  FillHit(ray, bvh_hit.t, bvh_hit.face_index, bvh_hit.beta, bvh_hit.gamma, hit);
   return true;
 }
 
@@ -429,7 +444,16 @@ Mesh::Mesh(std::vector<glm::vec3>& complete_verts,
   bvh_.Build(vertices_, faces_, BVH::Split());
 }
 
-Mesh::Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces)
-    : vertices_(std::move(vertices)), faces_(std::move(faces)) {
+Mesh::Mesh(std::vector<glm::vec3>&& vertices, std::vector<Triangle>&& faces,
+           std::vector<glm::vec3>&& normals, std::vector<glm::vec2>&& uvs,
+           bool keep_outward)
+    : vertices_(std::move(vertices)),
+      faces_(std::move(faces)),
+      normals_(std::move(normals)),
+      keep_outward_(keep_outward),
+      uvs_(std::move(uvs)) {
+  for (const Triangle& face : faces_) {
+    face_uvs_.push_back(TriangleUV{face.v1, face.v2, face.v3});
+  }
   bvh_.Build(vertices_, faces_, BVH::Split());
 }

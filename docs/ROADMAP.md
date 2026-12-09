@@ -2713,10 +2713,9 @@ the ceiling is well under 20×.
 *Where you stand:* OBJ meshes work, `vt` included; the triangle test is the
 textbook Cramer's rule formulation, and since step 9 it hands its beta/gamma
 to the nearest hit, which interpolates the corners' UVs. The same weights
-will interpolate vertex normals.
-Missing: any glTF loader, `vn` parsing (meshes are flat-shaded today), and
-flattening (the graph is walked per ray, transforming rays into local space
-rather than geometry into world space).
+interpolate vertex normals. **Done 4 December:** glTF brings its geometry,
+normals, materials, camera and point lights, flattened to world space. Still
+missing: `vn` parsing, so OBJ meshes stay flat-shaded.
 
 Blender exports glTF with meshes, cameras and transforms, and lights through
 the `KHR_lights_punctual` extension. Once the renderer reads it, "add a mesh"
@@ -2833,6 +2832,8 @@ wide) and its tone map; drop the hand-built geometry.
 - **The gate.** Render the cube at Blender's resolution, here and in Cycles.
   Threshold both into silhouettes and difference them. The edges must agree
   within a pixel. Show that as a figure; "looks right" isn't enough.
+  **Met 4 December:** no pixel is more than one out, at 480 × 360 and at
+  360 × 480 ([figure](images/gltf/g2-silhouette.png)).
 - **Capture** the first wrong render before fixing it. The likely one is a
   scene turned 90° because the axis conversion ran twice or not at all.
 
@@ -2856,7 +2857,14 @@ wide) and its tone map; drop the hand-built geometry.
 - **The gate.** One real model (the drone is already credited) in a Blender
   scene. It renders smooth-shaded, its frame time is recorded, and its mean
   colour against Cycles is measured the way step 9's was. That meets this
-  step's *Done when*.
+  step's *Done when*. **Met 4 December** with `gltf_drone.lua` under a uniform
+  sky: mean linear colour within 0.1% of Cycles, mean |difference| 0.95/255,
+  and 4.6 s for 640 × 360 at 256 spp on 20 threads.
+- **Self-hits, found by that comparison.** One wall of the drone came out
+  dark. `origin + t * direction` had put some hit points under the triangle,
+  and a bounce starts only 1e-6 clear of it, so it hit the same face again.
+  glTF meshes now build the point from the triangle's corners. OBJ meshes
+  still have the fault, because fixing them changes the baseline renders.
 
 **G4 — Blender's lights.**
 
@@ -2877,7 +2885,8 @@ wide) and its tone map; drop the hand-built geometry.
   sampling: `SampledShapes` aims only at quads and spheres, so aiming at
   triangles is after 20 December.
 - **The gate.** A scene lit by one point light: its mean brightness here is
-  within 3% of Cycles.
+  within 3% of Cycles. **Met 4 December:** within 0.1%, the drone again. So
+  Unitless does write watts / 4π, and no extra factor is needed.
 
 **After 20 December:**
 
