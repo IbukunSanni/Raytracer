@@ -4,8 +4,10 @@
 
 #include <lodepng/lodepng.h>
 
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <vector>
 
@@ -72,6 +74,54 @@ double& Image::operator()(unsigned int x, unsigned int y, unsigned int i) {
 }
 
 //---------------------------------------------------------------------
+// Creates the directories above `filename`. Logs and returns false on failure.
+static bool CreateParentDirectories(const std::string& filename) {
+  const std::filesystem::path parent =
+      std::filesystem::path(filename).parent_path();
+  if (parent.empty()) return true;
+  std::error_code ec;
+  std::filesystem::create_directories(parent, ec);
+  if (ec) {
+    LOG_ERROR(kImage) << "could not create output directory " << parent.string()
+                      << ": " << ec.message();
+    return false;
+  }
+  return true;
+}
+
+//---------------------------------------------------------------------
+bool Image::SavePfm(const std::string& filename) const {
+  if (!CreateParentDirectories(filename)) return false;
+
+  std::ofstream out(filename, std::ios::binary);
+  if (!out) {
+    LOG_ERROR(kImage) << "could not open " << filename << " for writing";
+    return false;
+  }
+  out << "PF\n" << width_ << ' ' << height_ << "\n-1.0\n";
+
+  // Little-endian by hand, whatever the host.
+  std::vector<unsigned char> bytes(width_ * height_ * kColorComponents * 4);
+  size_t k = 0;
+  for (unsigned int row = height_; row-- > 0;) {
+    for (unsigned int i = 0; i < width_ * kColorComponents; ++i) {
+      const float value =
+          static_cast<float>(data_[row * width_ * kColorComponents + i]);
+      uint32_t bits;
+      std::memcpy(&bits, &value, sizeof(bits));
+      for (int b = 0; b < 4; ++b) bytes[k++] = (bits >> (8 * b)) & 0xFF;
+    }
+  }
+  out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+
+  if (!out) {
+    LOG_ERROR(kImage) << "pfm write failed for " << filename;
+    return false;
+  }
+  return true;
+}
+
+//---------------------------------------------------------------------
 bool Image::SavePng(const std::string& filename) const {
   return SavePng(filename, tonemap::Config{});
 }
@@ -105,17 +155,7 @@ bool Image::SavePng(const std::string& filename,
   }
 
   // lodepng won't create missing directories; it would just fail below.
-  const std::filesystem::path parent =
-      std::filesystem::path(filename).parent_path();
-  if (!parent.empty()) {
-    std::error_code ec;
-    std::filesystem::create_directories(parent, ec);
-    if (ec) {
-      LOG_ERROR(kImage) << "could not create output directory "
-                        << parent.string() << ": " << ec.message();
-      return false;
-    }
-  }
+  if (!CreateParentDirectories(filename)) return false;
 
   // Encode the image
   unsigned error = lodepng::encode(filename, image, width_, height_, LCT_RGB);

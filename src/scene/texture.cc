@@ -25,7 +25,28 @@ std::shared_ptr<ImageTexture> ImageTexture::Load(const std::string& path,
     *error = lodepng_error_text(code);
     return nullptr;
   }
+  return FromRgba(rgba, width, height);
+}
 
+std::shared_ptr<ImageTexture> ImageTexture::Decode(const unsigned char* png,
+                                                   size_t size,
+                                                   const glm::vec3& tint,
+                                                   std::string* error) {
+  std::vector<unsigned char> rgba;
+  unsigned width = 0, height = 0;
+  const unsigned code = lodepng::decode(rgba, width, height, png, size);
+  if (code != 0) {
+    *error = lodepng_error_text(code);
+    return nullptr;
+  }
+  std::shared_ptr<ImageTexture> texture = FromRgba(rgba, width, height);
+  for (glm::vec3& texel : texture->texels_) texel *= tint;
+  texture->repeat_ = true;
+  return texture;
+}
+
+std::shared_ptr<ImageTexture> ImageTexture::FromRgba(
+    const std::vector<unsigned char>& rgba, unsigned width, unsigned height) {
   // Alpha is ignored: a texture here is a reflectance, not a cut-out.
   std::vector<glm::vec3> texels(static_cast<size_t>(width) * height);
   for (size_t i = 0; i < texels.size(); ++i) {
@@ -41,6 +62,10 @@ std::shared_ptr<ImageTexture> ImageTexture::Load(const std::string& path,
 }
 
 glm::vec3 ImageTexture::Value(float u, float v, const glm::vec3&) const {
+  if (repeat_) {
+    u -= std::floor(u);
+    v -= std::floor(v);
+  }
   // Clamp rather than wrap: a (u, v) a rounding error outside [0, 1] takes
   // the edge texel instead of the opposite edge's.
   u = std::clamp(u, 0.0f, 1.0f);

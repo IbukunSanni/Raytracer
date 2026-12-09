@@ -141,6 +141,13 @@ class ImageTexture : public Texture {
   static std::shared_ptr<ImageTexture> Load(const std::string& path,
                                             std::string* error);
 
+  // A PNG already in memory, its colours multiplied by `tint`. It repeats
+  // outside [0, 1], where one from Load() holds its edge colour.
+  static std::shared_ptr<ImageTexture> Decode(const unsigned char* png,
+                                              size_t size,
+                                              const glm::vec3& tint,
+                                              std::string* error);
+
   glm::vec3 Value(float u, float v, const glm::vec3& p) const override;
 
   int Width() const { return width_; }
@@ -150,9 +157,13 @@ class ImageTexture : public Texture {
   ImageTexture(int width, int height, std::vector<glm::vec3> texels)
       : width_(width), height_(height), texels_(std::move(texels)) {}
 
+  static std::shared_ptr<ImageTexture> FromRgba(
+      const std::vector<unsigned char>& rgba, unsigned width, unsigned height);
+
   int width_;
   int height_;
   std::vector<glm::vec3> texels_;  // linear, row 0 at the top of the image
+  bool repeat_ = false;
 };
 
 #endif  // RAYTRACER_SRC_SCENE_TEXTURE_H_
