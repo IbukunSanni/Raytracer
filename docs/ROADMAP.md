@@ -2872,7 +2872,8 @@ wide) and its tone map; drop the hand-built geometry.
   at its node's world position, with colour equal to `color × intensity` and
   falloff (0, 0, 1).
 - **Spot and sun lights** are skipped with a warning. Both are after
-  20 December.
+  20 December. **Done 9 December**, pulled forward by the first real scene
+  (see the add-on's B4).
 - **Units.** Export with *Lighting Mode: Unitless*. The default, *Standard*,
   writes candela, which multiplies by the 683 lm/W luminous efficacy. Unitless
   should write watts / 4π, which is a point light's radiant intensity. Check
@@ -2891,7 +2892,7 @@ wide) and its tone map; drop the hand-built geometry.
 **After 20 December:**
 
 - triangle emitters in `SampledShapes`;
-- spot and sun lights;
+- ~~spot and sun lights~~ (done 9 December);
 - tangents and normal maps;
 - textures for metallic-roughness and emission;
 - animation from glTF (step 12).
@@ -3221,6 +3222,32 @@ and Claude reviews it.
   `export_current_frame` is on, so every frame first came out the same.
   Samples go in as `RT_SPP`; the max bounces and the World's plain colour
   (as the ambient term) travel too.
+
+**B4 — every Blender light, 9 December.** The Heartless scene came out dark:
+its spot light was skipped by the loader, and its area light never reached the
+file, because `KHR_lights_punctual` has no area lights. A successful render
+also hid the loader's warnings.
+
+- **One shadow ray per light, whatever its kind.** `SampleLight` returns the
+  direction to the light, how far a shadow ray must reach, and the light
+  arriving. Point lights take the same arithmetic as before: three scenes
+  render byte-identical.
+- **Spot and sun from glTF.** A light shines down its node's world −Z. A
+  spot fades as glTF specifies, linear in the cosine between the cones and
+  then squared. A sun has no falloff and a shadow ray with no far bound.
+- **Area lights through the driver.** The add-on reads them from the
+  depsgraph and writes `gr.area_light(corner, u, v, radiance)`. They have no
+  geometry, so the camera doesn't see them and they cast no shadow, as in
+  Blender. A disk or ellipse becomes the rectangle of the same area.
+- **Warnings.** After a successful render, each `WARN` line the renderer logs
+  is reported in Blender.
+- **The gate.** One light over a white diffuse floor, against Cycles, five
+  patches each. Point, sun, on-axis spot, rectangle and disk area lights all
+  match within 0.4%. Area radiance is power / (π × area): the first guess,
+  / (4π × area), was exactly 4× dark. A spot with blend above 0 differs at
+  its edge. The exporter writes the inner cone as outer × (1 − blend), as an
+  angle, and Cycles fades with a smoothstep instead, so glTF can't carry
+  Blender's edge exactly.
 
 **After 20 December:**
 

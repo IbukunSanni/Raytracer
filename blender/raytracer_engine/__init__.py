@@ -8,6 +8,7 @@ Install: Edit > Preferences > Add-ons > Install from Disk, pick this folder
 zipped, then set the renderer's path in the add-on's preferences.
 """
 
+import math
 import os
 import queue
 import re
@@ -19,6 +20,7 @@ import time
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 bl_info = {
     "name": "Raytracer",
@@ -97,17 +99,70 @@ def lua_string(text):
     return "[==[" + text + "]==]"
 
 
-def write_driver(path, glb, pfm, width, height, ambient, max_depth):
+def to_y_up(v):
+    """Blender's Z-up coordinates in the exported glTF's Y-up ones."""
+    return (v[0], v[2], -v[1])
+
+
+def area_lights(depsgraph):
+    """Every area light as (corner, edge_u, edge_v, radiance), Y-up.
+
+    glTF has no area lights, so the exporter drops them and they travel in
+    the driver instead. A Blender area light lies in its local XY plane,
+    centred on its origin, and shines down its local -Z; cross(edge_u,
+    edge_v) is that -Z. A disk or ellipse becomes the rectangle of the same
+    area, and the spread is ignored. The radiance is Cycles': power over
+    pi * area, which is what a surface emitting the same radiance in every
+    direction from its front gives off in total.
+    """
+    lights = []
+    for instance in depsgraph.object_instances:
+        obj = instance.object
+        if obj.type != "LIGHT" or obj.data.type != "AREA":
+            continue
+        light = obj.data
+        size_x = light.size
+        size_y = light.size_y if light.shape in {"RECTANGLE", "ELLIPSE"} else size_x
+        if light.shape in {"DISK", "ELLIPSE"}:
+            size_x *= math.sqrt(math.pi) / 2
+            size_y *= math.sqrt(math.pi) / 2
+        world = instance.matrix_world
+        corner = world @ Vector((-size_x / 2, size_y / 2, 0.0))
+        edge_u = world.to_3x3() @ Vector((size_x, 0.0, 0.0))
+        edge_v = world.to_3x3() @ Vector((0.0, -size_y, 0.0))
+        area = edge_u.cross(edge_v).length
+        if area == 0.0:
+            continue
+        scale = light.energy / (math.pi * area)
+        radiance = tuple(c * scale for c in light.color)
+        lights.append((to_y_up(corner), to_y_up(edge_u), to_y_up(edge_v), radiance))
+    return lights
+
+
+def lua_tuple(values):
+    return "{%r, %r, %r}" % tuple(float(v) for v in values)
+
+
+def write_driver(path, glb, pfm, width, height, ambient, max_depth, areas):
     lines = [
         "local path = " + lua_string(glb),
         "local eye, view, up, fov = gr.gltf_camera(path)",
+        "local lights = gr.gltf_lights(path)",
+    ]
+    for corner, edge_u, edge_v, radiance in areas:
+        lines.append(
+            "lights[#lights + 1] = gr.area_light("
+            + ", ".join(lua_tuple(t) for t in (corner, edge_u, edge_v, radiance))
+            + ")"
+        )
+    lines += [
         "gr.render{",
         "  root = gr.gltf('scene', path),",
         "  output = " + lua_string(pfm) + ",",
         f"  width = {width}, height = {height},",
         "  eye = eye, view = view, up = up, fov = fov,",
         "  ambient = {%r, %r, %r}," % ambient,
-        "  lights = gr.gltf_lights(path),",
+        "  lights = lights,",
         f"  max_depth = {max_depth},",
         "}",
     ]
@@ -217,6 +272,7 @@ class RaytracerEngine(bpy.types.RenderEngine):
                 height,
                 world_radiance(scene),
                 settings.max_depth,
+                area_lights(depsgraph),
             )
 
             if not self.run_renderer(renderer, driver, settings.samples):
@@ -301,6 +357,12 @@ class RaytracerEngine(bpy.types.RenderEngine):
                 {"ERROR"}, f"Raytracer failed ({process.returncode}): " f"{tail}"
             )
             return False
+        # A render that succeeds can still have dropped parts of the scene
+        # (an unsupported light, a missing texture); only the renderer's
+        # warnings say so, and Blender never sees its console.
+        for line in log:
+            if line.startswith("WARN"):
+                self.report({"WARNING"}, f"Raytracer: {line.strip()}")
         self.update_progress(1.0)
         return True
 

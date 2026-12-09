@@ -70,7 +70,7 @@ out of this window, and ROADMAP lists each one as after 20 December:
 - triangle emitters (aiming at an emissive mesh);
 - tangents and normal maps;
 - the Principled BSDF beyond glTF's own material model;
-- spot and sun lights;
+- spot and sun lights (done 9 December, with area lights);
 - viewport rendering.
 
 ### Revised 9 November: locked through 20 December

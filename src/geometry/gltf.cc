@@ -3,6 +3,7 @@
 
 #include <cgltf/cgltf.h>
 
+#include <cmath>
 #include <glm/gtc/type_ptr.hpp>
 #include <memory>
 
@@ -196,24 +197,42 @@ bool AppendNode(const cgltf_data& data, const cgltf_node& node,
   return true;
 }
 
-void AppendLights(const cgltf_node& node, const std::string& path,
-                  std::vector<Light>* out) {
-  if (node.light != nullptr && node.light->type != cgltf_light_type_point) {
-    LOG_WARN(kGeom) << path << ": skipped light "
-                    << (node.name != nullptr ? node.name : "(unnamed)")
-                    << "; only point lights are read";
-  } else if (node.light != nullptr) {
+void AppendLights(const cgltf_node& node, std::vector<Light>* out) {
+  if (node.light != nullptr) {
     glm::mat4 world;
     cgltf_node_transform_world(&node, glm::value_ptr(world));
+    const cgltf_light& source = *node.light;
     Light light;
     light.position = glm::vec3(world[3]);
-    light.colour = glm::make_vec3(node.light->color) * node.light->intensity;
-    light.falloff[0] = 0.0;
-    light.falloff[2] = 1.0;
-    out->push_back(light);
+    // A glTF light shines down its node's local -Z, whatever rotation the
+    // exporter added to bring it there from the authoring tool's axes.
+    light.direction = glm::normalize(-glm::vec3(world[2]));
+    light.colour = glm::make_vec3(source.color) * source.intensity;
+    bool known = true;
+    switch (source.type) {
+      case cgltf_light_type_directional:
+        light.type = Light::Type::kDirectional;
+        break;
+      case cgltf_light_type_spot:
+        light.type = Light::Type::kSpot;
+        light.cos_inner = std::cos(source.spot_inner_cone_angle);
+        light.cos_outer = std::cos(source.spot_outer_cone_angle);
+        light.falloff[0] = 0.0;
+        light.falloff[2] = 1.0;
+        break;
+      case cgltf_light_type_point:
+        light.type = Light::Type::kPoint;
+        light.falloff[0] = 0.0;
+        light.falloff[2] = 1.0;
+        break;
+      default:
+        known = false;  // an invalid type: skip it, but still visit children
+        break;
+    }
+    if (known) out->push_back(light);
   }
   for (cgltf_size c = 0; c < node.children_count; ++c) {
-    AppendLights(*node.children[c], path, out);
+    AppendLights(*node.children[c], out);
   }
 }
 
@@ -294,7 +313,7 @@ bool LoadGltfLights(const std::string& path, std::vector<Light>* out,
   if (!OpenGltf(path, &data, &scene, error)) return false;
 
   for (cgltf_size n = 0; n < scene->nodes_count; ++n) {
-    AppendLights(*scene->nodes[n], path, out);
+    AppendLights(*scene->nodes[n], out);
   }
   return true;
 }

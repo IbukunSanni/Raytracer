@@ -37,9 +37,10 @@ struct GltfTriangles {
 bool LoadGltfTriangles(const std::string& path, std::vector<GltfTriangles>* out,
                        std::string* error);
 
-// Reads the point lights of the same scene. Spot and sun lights are skipped
-// with a warning. An intensity is taken as watts per steradian, so a Blender
-// export needs its Lighting Mode set to Unitless.
+// Reads the point, spot and directional lights of the same scene. A point or
+// spot intensity is taken as watts per steradian and a directional one as
+// watts per square metre, so a Blender export needs its Lighting Mode set to
+// Unitless. glTF has no area lights; they never reach the file.
 bool LoadGltfLights(const std::string& path, std::vector<Light>* out,
                     std::string* error);
 
