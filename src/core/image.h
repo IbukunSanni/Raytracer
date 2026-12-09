@@ -56,6 +56,10 @@ class Image {
   bool SavePng(const std::string& filename) const;
   bool SavePng(const std::string& filename, const tonemap::Config& cfg) const;
 
+  // Save the raw linear pixels as a PFM, bottom row first. No tone map or
+  // clamp, so values above 1 survive.
+  bool SavePfm(const std::string& filename) const;
+
   const double* Data() const;
   double* Data();
 

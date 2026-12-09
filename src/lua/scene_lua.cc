@@ -419,7 +419,8 @@ extern "C" int GrLightCmd(lua_State* state) {
 }
 
 // Render a scene. `lights` may be empty -- ambient/background is enough to
-// light a scene on its own.
+// light a scene on its own. An output ending in .pfm also gets a .png beside
+// it, from the same render.
 extern "C" int GrRenderCmd(lua_State* state) {
   GRLUA_DEBUG_CALL;
 
@@ -489,10 +490,16 @@ extern "C" int GrRenderCmd(lua_State* state) {
             lens_samples, shape);
   }
 
+  const std::string output = filename;
+  const bool pfm =
+      output.size() > 4 && output.compare(output.size() - 4, 4, ".pfm") == 0;
+  const std::string png =
+      pfm ? output.substr(0, output.size() - 4) + ".png" : output;
+
   Image im(width, height);
-  SetOutputPath(filename);
+  SetOutputPath(png);  // snapshots are always PNG
   Render(root->node, im, eye, view, up, fov, ambient, lights);
-  if (!im.SavePng(filename, GetToneMap())) {
+  if (!im.SavePng(png, GetToneMap()) || (pfm && !im.SavePfm(output))) {
     return luaL_error(state,
                       "gr.render: could not write output '%s' "
                       "(see log for details)",

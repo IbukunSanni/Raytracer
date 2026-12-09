@@ -3154,7 +3154,9 @@ and Claude reviews it.
   - then raw linear RGB floats, with no tone map;
   - rows stored from the bottom up, which is the order Blender wants.
 - **The gate.** Read the PFM with numpy and sRGB-encode it. It matches the
-  same render's PNG within 1/255.
+  same render's PNG within 1/255. **Met 8 December:** a `.pfm` output also
+  writes the PNG beside it, and `scripts/check_pfm.py` on `cornell_quads.lua`
+  (200 × 200, 64 spp) gives 0.5/255 at most, with the lamp reading 15.0.
 
 **B1 — the plumbing.**
 
@@ -3165,6 +3167,9 @@ and Claude reviews it.
   - calls `begin_result`;
   - fills the Combined pass with one RGBA colour, then calls `end_result`.
 - **The gate.** The engine appears in the dropdown, and F12 shows the colour.
+  **Met 8 December**, folded into B2: the engine registers, and the format and
+  lens panels list it. The flat colour was skipped, since B2's image replaces
+  it.
 - **The trap: hidden panels.** A custom engine hides most of the Properties
   panels. Add `"RAYTRACER"` to the `COMPAT_ENGINES` of the panels it needs:
   output dimensions, camera and light.
@@ -3182,11 +3187,20 @@ and Claude reviews it.
 - **The renderer's path** is an add-on preference (`AddonPreferences`, with a
   file-path property), not a hard-coded path.
 - **The gate.** F12 on step 7's G3 scene gives the same pixels as the PFM from
-  the command line.
+  the command line. **Met 8 December** (`scripts/check_blender_addon.py`,
+  modes `still` and `f12`): Blender's pixels equal the renderer's PFM
+  exactly, both headless and from F12 in Blender's window. The kept driver,
+  run from the command line, writes the same PFM byte for byte, and the scene
+  after its trip through Blender matches `gltf_drone.lua`'s mean colour
+  within 0.01%.
 - **The trap: threads.** F12 calls `render()` off the main thread, and
   `bpy.ops` exporters may not be safe there. Try it first. If it fails,
   export from a `render_pre` handler, or read the depsgraph and write the
-  file directly.
+  file directly. **It failed:** on the render thread `bpy.context` has no
+  `active_object`, and the glTF exporter stops on that. Headless rendering
+  hides it, because with `-b` `render()` runs on the main thread. The fix
+  queues the export for a timer on the main thread and waits for it, still
+  checking Esc.
 
 **B3 — Blender's settings.**
 
@@ -3199,7 +3213,14 @@ and Claude reviews it.
 - **Animation:** Ctrl+F12 calls `render()` once a frame. Each call exports the
   current frame, so an animation renders through Blender's own frame loop.
 - **The gate.** A turntable of about 24 frames at a small size renders through
-  Ctrl+F12, and Esc stops a frame within a second.
+  Ctrl+F12, and Esc stops a frame within a second. **Met 8 December**
+  (modes `anim` and `esc`): 24 frames at 160 × 90, each different from the
+  one before, and frame 13 equal to a still rendered at frame 13. A real Esc
+  stopped a 4,096-sample render in 0.20 s, and the renderer's process with
+  it. The exporter poses animated objects at frame 0 unless
+  `export_current_frame` is on, so every frame first came out the same.
+  Samples go in as `RT_SPP`; the max bounces and the World's plain colour
+  (as the ambient term) travel too.
 
 **After 20 December:**
 

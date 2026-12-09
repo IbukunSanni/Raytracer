@@ -183,6 +183,13 @@ add_doctest_binary(framebuffer_test
     ${CMAKE_SOURCE_DIR}/src/core/log.cc)
 target_link_libraries(framebuffer_test PRIVATE lodepng)
 
+add_doctest_binary(image_test
+    image_test.cc
+    ${CMAKE_SOURCE_DIR}/src/core/image.cc
+    ${CMAKE_SOURCE_DIR}/src/core/tone_map.cc
+    ${CMAKE_SOURCE_DIR}/src/core/log.cc)
+target_link_libraries(image_test PRIVATE lodepng)
+
 add_doctest_binary(emitter_test
     emitter_test.cc
     ${CMAKE_SOURCE_DIR}/src/scene/emitters.cc
