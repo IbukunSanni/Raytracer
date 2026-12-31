@@ -13,10 +13,12 @@
 // field of view in degrees, and only a perspective camera is accepted.
 //
 // A third: a material becomes the right kind with its colour and emission, and
-// a point light comes back in world space.
+// a point, directional or spot light comes back in world space, pointing down
+// its node's -Z.
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -135,25 +137,44 @@ TEST_SUITE("geometry/gltf") {
     CheckVec(part.emission, glm::vec3(4, 2, 0));
   }
 
-  TEST_CASE("gltf: a point light sits in world space and falls off as 1/d^2") {
+  TEST_CASE("gltf: point, sun and spot lights come back in world space") {
+    // The spot is turned -90 degrees about X, as an exporter turns a light
+    // that points down in a Z-up tool: its local -Z must come out as -Y.
     std::filesystem::create_directories("tests/out");
     std::ofstream("tests/out/lights.gltf")
         << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],)"
-        << R"("nodes":[{"translation":[10,0,0],"children":[1,2]},)"
+        << R"("nodes":[{"translation":[10,0,0],"children":[1,2,3]},)"
         << R"({"translation":[0,0,5],"extensions":)"
         << R"({"KHR_lights_punctual":{"light":0}}},)"
-        << R"({"extensions":{"KHR_lights_punctual":{"light":1}}}],)"
+        << R"({"extensions":{"KHR_lights_punctual":{"light":1}}},)"
+        << R"({"rotation":[-0.70710678,0,0,0.70710678],"extensions":)"
+        << R"({"KHR_lights_punctual":{"light":2}}}],)"
         << R"("extensions":{"KHR_lights_punctual":{"lights":[)"
         << R"({"type":"point","color":[1,0.5,0],"intensity":8},)"
-        << R"({"type":"directional"}]}}})";
+        << R"({"type":"directional","intensity":3},)"
+        << R"({"type":"spot","spot":{"innerConeAngle":0.25,)"
+        << R"("outerConeAngle":0.5}}]}}})";
     std::vector<Light> lights;
     std::string error;
     REQUIRE_MESSAGE(LoadGltfLights("tests/out/lights.gltf", &lights, &error),
                     error);
-    REQUIRE(lights.size() == 1);  // the sun is skipped
+    REQUIRE(lights.size() == 3);
+
+    CHECK(lights[0].type == Light::Type::kPoint);
     CheckVec(lights[0].position, glm::vec3(10, 0, 5));
     CheckVec(lights[0].colour, glm::vec3(8, 4, 0));
     CHECK(Attenuation(lights[0], 3.0f) == 9.0f);
+
+    CHECK(lights[1].type == Light::Type::kDirectional);
+    CheckVec(lights[1].direction, glm::vec3(0, 0, -1));
+    CheckVec(lights[1].colour, glm::vec3(3, 3, 3));
+
+    CHECK(lights[2].type == Light::Type::kSpot);
+    CheckVec(lights[2].position, glm::vec3(10, 0, 0));
+    CheckVec(lights[2].direction, glm::vec3(0, -1, 0));
+    CHECK(lights[2].cos_inner == doctest::Approx(std::cos(0.25f)));
+    CHECK(lights[2].cos_outer == doctest::Approx(std::cos(0.5f)));
+    CHECK(Attenuation(lights[2], 3.0f) == 9.0f);
   }
 
   TEST_CASE("gltf: an indexed triangle comes back in world space") {

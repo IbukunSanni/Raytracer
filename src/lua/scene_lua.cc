@@ -374,8 +374,8 @@ static int PushLight(lua_State* state, const Light& light) {
 }
 
 // lights = gr.gltf_lights('path/to/scene.glb')
-// The file's point lights, as the list gr.render's lights field takes. Export
-// from Blender with Lighting Mode: Unitless.
+// The file's point, spot and directional lights, as the list gr.render's
+// lights field takes. Export from Blender with Lighting Mode: Unitless.
 extern "C" int GrGltfLightsCmd(lua_State* state) {
   GRLUA_DEBUG_CALL;
 
@@ -414,6 +414,27 @@ extern "C" int GrLightCmd(lua_State* state) {
     l.falloff[1] = 0.0;
     l.falloff[2] = 0.0;
   }
+
+  return PushLight(state, l);
+}
+
+// gr.area_light({x,y,z}, {ux,uy,uz}, {vx,vy,vz}, {r,g,b})
+// The parallelogram with one corner at the first point and sides u and v,
+// giving off radiance {r,g,b} toward cross(u, v) and nothing from its back.
+// Unlike a quad with node:set_emission it has no geometry: the camera never
+// sees it and it casts no shadow, and every diffuse hit aims a shadow ray at
+// it.
+extern "C" int GrAreaLightCmd(lua_State* state) {
+  GRLUA_DEBUG_CALL;
+
+  Light l;
+  l.type = Light::Type::kArea;
+  GetTuple(state, 1, &l.position[0], 3);
+  GetTuple(state, 2, &l.edge_u[0], 3);
+  GetTuple(state, 3, &l.edge_v[0], 3);
+  GetTuple(state, 4, &l.colour[0], 3);
+  luaL_argcheck(state, glm::length(glm::cross(l.edge_u, l.edge_v)) > 0.0f, 2,
+                "the sides must span an area");
 
   return PushLight(state, l);
 }
@@ -1142,6 +1163,7 @@ static const luaL_Reg kGrlibFunctions[] = {
     {"gltf", GrGltfCmd},
     {"gltf_camera", GrGltfCameraCmd},
     {"gltf_lights", GrGltfLightsCmd},
+    {"area_light", GrAreaLightCmd},
     {"light", GrLightCmd},
     // The raw positional binding. gr.render itself is defined by the Lua
     // shim below, which accepts a named-parameter table and forwards here.

@@ -8,6 +8,7 @@ Install: Edit > Preferences > Add-ons > Install from Disk, pick this folder
 zipped, then set the renderer's path in the add-on's preferences.
 """
 
+import math
 import os
 import queue
 import re
@@ -19,6 +20,7 @@ import time
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 bl_info = {
     "name": "Raytracer",
@@ -97,17 +99,70 @@ def lua_string(text):
     return "[==[" + text + "]==]"
 
 
-def write_driver(path, glb, pfm, width, height, ambient, max_depth):
+def to_y_up(v):
+    """Blender's Z-up coordinates in the exported glTF's Y-up ones."""
+    return (v[0], v[2], -v[1])
+
+
+def area_lights(depsgraph):
+    """Every area light as (corner, edge_u, edge_v, radiance), Y-up.
+
+    glTF has no area lights, so the exporter drops them and they travel in
+    the driver instead. A Blender area light lies in its local XY plane,
+    centred on its origin, and shines down its local -Z; cross(edge_u,
+    edge_v) is that -Z. A disk or ellipse becomes the rectangle of the same
+    area, and the spread is ignored. The radiance is Cycles': power over
+    pi * area, which is what a surface emitting the same radiance in every
+    direction from its front gives off in total.
+    """
+    lights = []
+    for instance in depsgraph.object_instances:
+        obj = instance.object
+        if obj.type != "LIGHT" or obj.data.type != "AREA":
+            continue
+        light = obj.data
+        size_x = light.size
+        size_y = light.size_y if light.shape in {"RECTANGLE", "ELLIPSE"} else size_x
+        if light.shape in {"DISK", "ELLIPSE"}:
+            size_x *= math.sqrt(math.pi) / 2
+            size_y *= math.sqrt(math.pi) / 2
+        world = instance.matrix_world
+        corner = world @ Vector((-size_x / 2, size_y / 2, 0.0))
+        edge_u = world.to_3x3() @ Vector((size_x, 0.0, 0.0))
+        edge_v = world.to_3x3() @ Vector((0.0, -size_y, 0.0))
+        area = edge_u.cross(edge_v).length
+        if area == 0.0:
+            continue
+        scale = light.energy / (math.pi * area)
+        radiance = tuple(c * scale for c in light.color)
+        lights.append((to_y_up(corner), to_y_up(edge_u), to_y_up(edge_v), radiance))
+    return lights
+
+
+def lua_tuple(values):
+    return "{%r, %r, %r}" % tuple(float(v) for v in values)
+
+
+def write_driver(path, glb, pfm, width, height, ambient, max_depth, areas):
     lines = [
         "local path = " + lua_string(glb),
         "local eye, view, up, fov = gr.gltf_camera(path)",
+        "local lights = gr.gltf_lights(path)",
+    ]
+    for corner, edge_u, edge_v, radiance in areas:
+        lines.append(
+            "lights[#lights + 1] = gr.area_light("
+            + ", ".join(lua_tuple(t) for t in (corner, edge_u, edge_v, radiance))
+            + ")"
+        )
+    lines += [
         "gr.render{",
         "  root = gr.gltf('scene', path),",
         "  output = " + lua_string(pfm) + ",",
         f"  width = {width}, height = {height},",
         "  eye = eye, view = view, up = up, fov = fov,",
         "  ambient = {%r, %r, %r}," % ambient,
-        "  lights = gr.gltf_lights(path),",
+        "  lights = lights,",
         f"  max_depth = {max_depth},",
         "}",
     ]
@@ -124,7 +179,7 @@ def read_pfm(path):
         raise ValueError(f"{path} is not a colour PFM")
     width, height, scale = int(tokens[1]), int(tokens[2]), float(tokens[3])
     dtype = "<f4" if scale < 0 else ">f4"
-    pixels = np.frombuffer(data[-width * height * 12:], dtype=dtype)
+    pixels = np.frombuffer(data[-width * height * 12 :], dtype=dtype)
     return pixels.reshape(height, width, 3)
 
 
@@ -135,12 +190,23 @@ def export_glb(path, frame):
         scene.frame_set(frame)
     # Without export_current_frame the exporter poses every animated object
     # at frame 0, and each frame of Ctrl+F12 comes out the same.
+    # The renderer applies no skins, so rigged meshes must arrive already
+    # posed (export_skins=False), and objects parented to bones must be placed
+    # by the posed bone, not the rest pose, or they end up inside the mesh.
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format="GLB", export_yup=True,
-        export_cameras=True, export_lights=True,
+        filepath=path,
+        export_format="GLB",
+        export_yup=True,
+        export_cameras=True,
+        export_lights=True,
         export_import_convert_lighting_mode="COMPAT",
-        export_animations=False, export_current_frame=True,
-        export_apply=True, use_renderable=True)
+        export_animations=False,
+        export_current_frame=True,
+        export_apply=True,
+        use_renderable=True,
+        export_skins=False,
+        export_rest_position_armature=False,
+    )
 
 
 # Exports waiting for the main thread: (path, frame, done event, errors).
@@ -180,8 +246,10 @@ class RaytracerEngine(bpy.types.RenderEngine):
         renderer = bpy.context.preferences.addons[__name__].preferences
         renderer = bpy.path.abspath(renderer.renderer_path)
         if not os.path.isfile(renderer):
-            self.report({"ERROR"}, "Raytracer: set the renderer's path in "
-                        "the add-on's preferences")
+            self.report(
+                {"ERROR"},
+                "Raytracer: set the renderer's path in " "the add-on's preferences",
+            )
             return
         if scene.camera is None:
             self.report({"ERROR"}, "Raytracer: the scene has no camera")
@@ -196,8 +264,16 @@ class RaytracerEngine(bpy.types.RenderEngine):
             self.update_stats("", "Raytracer: exporting")
             if not self.export_on_main_thread(glb, scene.frame_current):
                 return
-            write_driver(driver, glb, pfm, width, height,
-                         world_radiance(scene), settings.max_depth)
+            write_driver(
+                driver,
+                glb,
+                pfm,
+                width,
+                height,
+                world_radiance(scene),
+                settings.max_depth,
+                area_lights(depsgraph),
+            )
 
             if not self.run_renderer(renderer, driver, settings.samples):
                 return
@@ -244,15 +320,20 @@ class RaytracerEngine(bpy.types.RenderEngine):
         """Runs the renderer to the end. False if it failed or was stopped."""
         env = dict(os.environ, RT_SPP=str(samples))
         process = subprocess.Popen(
-            [renderer, driver], env=env, text=True,
+            [renderer, driver],
+            env=env,
+            text=True,
             cwd=os.path.dirname(driver),
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
 
         # A reader thread, so a quiet renderer never blocks the Esc check.
         lines = queue.Queue()
-        threading.Thread(target=pump_lines, args=(process.stdout, lines),
-                         daemon=True).start()
+        threading.Thread(
+            target=pump_lines, args=(process.stdout, lines), daemon=True
+        ).start()
         log = []
         self.update_stats("", "Raytracer: rendering")
         while True:
@@ -272,9 +353,16 @@ class RaytracerEngine(bpy.types.RenderEngine):
 
         if process.returncode != 0:
             tail = "".join(log[-5:]).strip()
-            self.report({"ERROR"}, f"Raytracer failed ({process.returncode}): "
-                        f"{tail}")
+            self.report(
+                {"ERROR"}, f"Raytracer failed ({process.returncode}): " f"{tail}"
+            )
             return False
+        # A render that succeeds can still have dropped parts of the scene
+        # (an unsupported light, a missing texture); only the renderer's
+        # warnings say so, and Blender never sees its console.
+        for line in log:
+            if line.startswith("WARN"):
+                self.report({"WARNING"}, f"Raytracer: {line.strip()}")
         self.update_progress(1.0)
         return True
 
@@ -323,8 +411,7 @@ CLASSES = (
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Scene.raytracer = bpy.props.PointerProperty(
-        type=RaytracerSettings)
+    bpy.types.Scene.raytracer = bpy.props.PointerProperty(type=RaytracerSettings)
     for panel in builtin_panels():
         panel.COMPAT_ENGINES.add(ENGINE_ID)
     bpy.app.timers.register(run_queued_exports, persistent=True)

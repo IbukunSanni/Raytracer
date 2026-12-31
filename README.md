@@ -31,6 +31,34 @@ A textured OBJ rendered in my raytracer and then in Cycles, 256 samples.
 [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/)
 ([source](https://sketchfab.com/3d-models/smg-gun-remastered-2e9bf758703847c88d854fa204384203)).</sub>
 
+## Render from Blender
+
+Pick **Raytracer** as Blender's render engine, press F12, and this renderer
+draws the open scene inside Blender. The add-on exports the scene as glTF, runs
+the renderer on it, and reads the float image back.
+
+![An orange drone with dark blue propellers on a pale blue floor](docs/images/blender/addon-f12-drone.png)
+
+<sub>Rendered with F12 in Blender 5.0. Model: "Drone" by
+[NateGazzard](https://poly.pizza/m/DNbUoMtG3H),
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).</sub>
+
+**Install** (tested in Blender 5.0 on Windows):
+
+1. [Build the renderer](#build-and-run).
+2. Zip the folder `blender/raytracer_engine`, then choose the zip in *Edit >
+   Preferences > Add-ons > Install from Disk*.
+3. In the add-on's preferences, set *Renderer* to the built executable
+   (`build/raytracer.exe` on Windows).
+4. Choose *Raytracer* under *Render Properties > Render Engine*, and press F12.
+
+**v1 does:** stills and animations (Ctrl+F12), samples and bounces, progress,
+Esc to cancel; point, spot, sun and area lights; base colour, metal, glass and
+emission.
+
+**Not yet:** viewport rendering, normal maps, roughness and emission textures,
+the full Principled BSDF, and image-based world lighting.
+
 ## Write-ups
 
 - [Apparently, Bland 2D Grey Squares Are Important to My 3D Renderer](https://dev.to/ibukunsanni/apparently-bland-2d-grey-squares-are-important-to-my-3d-renderer-21fo):

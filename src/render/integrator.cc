@@ -82,35 +82,35 @@ glm::vec3 RayTraceRgb(SceneNode* root, Ray ray, Rng& rng,
     // reaching the camera along this path. Zero unless it is a lamp.
     radiance += throughput * hit.Emitted();
 
-    // Crude next event estimation. A point light is a Dirac delta with
-    // zero solid angle, so BSDF sampling can never draw a direction
-    // that lands on one -- without this loop every scene is black.
+    // Next event estimation, one shadow ray per light. These lights have no
+    // geometry, so BSDF sampling can never draw a direction that lands on
+    // one -- this loop is the only way their light arrives.
     //
     // A delta BSDF is the mirror of that problem: it answers Eval with zero
     // for every direction but its one, and the light is never on it. Casting
     // the shadow ray anyway buys a full traversal and multiplies it by zero.
     if (!material->IsSpecular()) {
       for (Light* light : lights) {
+        const LightSample sample = SampleLight(*light, hit_point, rng);
+        if (!sample.reaches) continue;
+
         // The same instant as the path, or a moving sphere shadows the
         // light from where it was when the shutter opened.
-        Ray shade_ray(hit_point, light->position - hit_point, ray.GetTime(),
-                      &rng);
+        Ray shade_ray(hit_point, sample.to_light, ray.GetTime(), &rng);
 
-        // Anything in the way: this light is occluded, skip it. The ray is
-        // NOT normalized, so the light sits at t = 1 and the far bound has
-        // to be 1 -- with kMaxT, geometry behind the light occludes it too.
+        // Anything in the way: this light is occluded, skip it.
         HitRecord occlusion;
         if (rt::stats::kEnabled) ++counts.shadow;
-        if (root->IsHit(shade_ray, kEpsilon, 1.0f, occlusion)) continue;
-
-        const float d = glm::length(shade_ray.GetDirection());
+        if (root->IsHit(shade_ray, kEpsilon, sample.t_max, occlusion)) {
+          continue;
+        }
 
         const glm::vec3 light_dir = normalize(shade_ray.GetDirection());
         const float cos_light = material->HasSurface()
                                     ? std::max(0.0f, dot(normal, light_dir))
                                     : 1.0f;
         radiance += throughput * material->Eval(view_dir, hit, light_dir) *
-                    cos_light * light->colour / Attenuation(*light, d);
+                    cos_light * sample.colour / sample.divisor;
       }
     }
 
