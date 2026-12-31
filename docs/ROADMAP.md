@@ -16,7 +16,13 @@ where things stand; read the detail when writing a post or touching the code.
 
 ## Status
 
-**Now (locked 9 November through 20 December; `ENGINEERING.md`, "Revised 9
+**Now (31 December):** step 7 and the [Blender
+add-on](#blender-render-engine-add-on) are built, and add-on v1 is being
+merged. Next are its demo and article, then the GPU port from 18 January: this
+renderer's BVH traversal, in WebGPU compute and then Vulkan. Dates are in
+[`ENGINEERING.md`](ENGINEERING.md#the-next-ten-weeks-4-january----12-march-2027).
+
+**Before that (locked 9 November through 20 December; `ENGINEERING.md`, "Revised 9
 November"):** **this week's exit was met on 9 November.** The mixture density
 from *Ray Tracing: The Rest of Your Life* ([step
 11](#step-11--multiple-importance-sampling)), written by hand, makes the book's
@@ -63,8 +69,9 @@ and step 12 have no dates yet; see `ENGINEERING.md`.
 | RotYL | *The Rest of Your Life*: [light sampling](#step-10--emissive-geometry--next-event-estimation), [mixture densities](#step-11--multiple-importance-sampling) | ✅ 9 Nov: exit met | The mixture on the book's Cornell box: **5.0×** less variance per sample at **0.63×** the time, so **8.0×** at equal time; the same image within 0.9 standard errors |
 | — | Part 4, the speed article ([outline](ENGINEERING.md#the-parts)) | ✅ published 24 Nov, [dev.to](https://dev.to/ibukunsanni/making-it-fast-time-for-some-optimization-2n42); every step re-measured 13 Nov on the two Cornell boxes | [Every step on the two Cornell boxes](#the-ladder-on-the-two-cornell-boxes-13-november): the blocks **3.10×** and the vehicles **705×** per sample at 20 threads; ≈28× and more than 6,000× from one thread with no optimisations; images byte-identical throughout |
 | — | [Making it fast](#making-it-fast) | ⏸ after 20 Dec; rung 2 ✅ 3 Nov, from NW 10 | Every remaining speed-up measured on the same scenes: tiles, stratified samples, NEE, the denoiser |
-| 7 | [Triangle meshes + glTF](#step-7--triangle-meshes--gltf) | 🔨 25 Nov--8 Dec, [plan](#plan-25-november----20-december) | Point-light falloff, then a Blender cube and camera matching Cycles, then a real model and Blender's lights |
-| — | [Blender render-engine add-on](#blender-render-engine-add-on) | 🔨 9--17 Dec | Float output, then F12 inside Blender runs this renderer, then samples, progress, cancel and animation |
+| 7 | [Triangle meshes + glTF](#step-7--triangle-meshes--gltf) | ✅ 4 Dec, [plan](#plan-25-november----20-december) | Meshes, camera, materials and lights from a `.glb`; one point light within **0.1%** of Cycles |
+| — | [Blender render-engine add-on](#blender-render-engine-add-on) | ✅ v1 built 9 Dec | F12 inside Blender shows this renderer's exact pixels; animation, progress and Esc; every Blender light type |
+| — | [GPU port](ENGINEERING.md#the-next-ten-weeks-4-january----12-march-2027) | Planned, from 18 Jan | BVH traversal in WebGPU compute, then Vulkan; the hits must match the CPU's |
 | 6, 10, 11 | [Deferred](#5-deferred-past-the-deadline) | 10, 11: 🔨 from 4 Nov, in *The Rest of Your Life* · 6: ⏸ after 20 Dec | Tiles, NEE, MIS |
 | — | [Portfolio site](#portfolio-site) | ✅ v1 live 10 Nov, pieces 1–5 | WebGPU dragon viewer, 60 fps, picking |
 
@@ -3134,7 +3141,7 @@ step 7, then 3. Do 4 once parameter-tweaking is frequent enough to justify it.
 | **Goal** | This renderer listed in Blender's Render Engine dropdown, rendering the open scene on F12 and showing it inside Blender |
 | **Done when** | F12 on a Blender scene shows this renderer's image, the same one the command line gives; Ctrl+F12 renders a short animation; Esc cancels |
 | **Why it matters** | Creative-tools renderer teams value DCC (digital content creation) plugin work. Maxon's Redshift for Archviz posting asked for DCC/CAD plugin experience |
-| **Status** | Scheduled 9--17 December, after [step 7](#plan-25-november----20-december); the dates are in `ENGINEERING.md`, "Revised 24 November" |
+| **Status** | ✅ **v1 built 9 December**, B0--B4 below. Still and F12 re-checked in Blender 5.0 on 31 December, both pixel-exact, and the 24-frame animation; Esc last checked 8 December |
 
 *Chosen 11 November as what "Blender connection" means: more than using
 Blender to edit scenes. The add-on hands the renderer a `.glb`, so it comes

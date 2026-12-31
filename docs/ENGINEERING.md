@@ -6,7 +6,51 @@ anything.
 
 ---
 
+## The next ten weeks: 4 January -- 12 March 2027
+
+*Written 31 December 2026.* The renderer meets Blender, so v1 of the add-on
+ships first. Then the GPU, as one project: this renderer's BVH traversal,
+ported. **The target:** rendering tools for artists.
+
+| Dates | Build | Done when |
+|---|---|---|
+| **4--8 Jan** | **Ship add-on v1.** Merge it, tag `blender-addon-v1`, record a 60-second demo, put it first on the site | The demo is live, and a stranger gets it in a minute |
+| **11--15 Jan** | The article, ["From Lua and OBJ to Blender"](#from-lua-and-obj-to-blender-making-a-real-dcc-the-scene-editor). Beside it, one day at most splitting the add-on into modules | Published. After the split, `check_blender_addon.py` still passes in every mode |
+| **18--22 Jan** | **GPU 1.** WebGPU compute: one ray per pixel against a few triangles | The hits match the CPU's |
+| **25--29 Jan** | **GPU 2.** Vulkan compute set up, then the same small test | The same image, with no validation errors |
+| **1--5 Feb** | **GPU 3.** The BVH uploaded and traversed in Vulkan | The hits match the CPU's on `macho-cows` |
+| **8--12 Feb** | **GPU 4.** Profile it, fix the largest cost, write it up | Before and after numbers published |
+| **15 Feb--12 Mar** | **The viewport.** Load a glTF, move a light, edit a material. Bounces, metal, glass and lights are ported as it needs them, each checked against the CPU | An artist can use it |
+| **Every week** | 10 applications, two messages to people who do the job, 3 hours of interview practice, and drawing | Counted at the Friday check-in |
+
+**Rules.**
+
+- One build at a time. The order is fixed. Dates can move, and only on a
+  Friday.
+- If v1 ships early, the GPU starts early.
+- If a GPU week slips, simplify the scene. The CPU comparison is never cut.
+- Go deep on whatever blocks the current step. Everything else goes on the
+  Friday list.
+- The user writes the core of each piece. Claude explains, reviews and helps
+  debug.
+
+**After 12 March, one at a time:** hardware ray tracing against this
+traversal, ReSTIR in the viewport, XPBD, a CUDA port of the traversal (sooner
+if a job asks for it), and the Cycles patch.
+
+**Add-on v2, not scheduled:** viewport rendering inside Blender, more of the
+Principled BSDF, normal, roughness and emission textures, and reading each glTF
+file once instead of three times.
+
+**Paused until the viewport ships:** Sketch Relay, Iron Canvas, the
+Kadriser-style viewer, the desert terrain, tiles, the denoiser and "Making it
+move".
+
+---
+
 ## The next two months: 22 October -- 20 December 2026
+
+*The build is finished; the article moved to 11 January. Kept as the record.*
 
 ### Revised 24 November: glTF and the Blender add-on, 25 November -- 20 December
 
